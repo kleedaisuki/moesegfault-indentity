@@ -264,7 +264,7 @@ previous version `b95f4f1f-9d17-48db-8b9e-f61a56f06579` as a rollback target. Cl
 `08cba792-b6ea-468a-b310-0bdad5a760c5` started successfully, retained the five-minute
 cron and all staging bindings, and passed the repository's staging smoke checks
 for health, discovery, credentialed CORS, user-facing frontends and private
-platform endpoints. The production Worker was not deployed.
+platform endpoints. That direct staging verification did not deploy production.
 
 The deployed JavaScript entry is SHA-256
 `32761c05d6162148fa601a7dfb31e958bb481cb8444db07f77ab6ae082669081`;
@@ -306,3 +306,33 @@ headers and does not reproduce the old bug. Reference source and build are left
 unchanged. The test was run successfully on 2026-11-30; local output is
 `.temp/bindings-workerd-journey.log`. No deployed staging service or real provider
 account is used.
+
+### Production promotion
+
+On 2026-11-30, [PR #34](https://github.com/kleedaisuki/moesegfault-indentity/pull/34)
+merged as `de6221299020b77098927ef7ccb7e507e6c5c4c3`. The
+[PR quality run](https://github.com/kleedaisuki/moesegfault-indentity/actions/runs/46441370356)
+and the [main promotion run](https://github.com/kleedaisuki/moesegfault-indentity/actions/runs/46442268636)
+both passed. The release archive SHA-256 was
+`42a9fed9938567d7646c54dbdcbb8d00945682633f72b0ce99fe289ae935e00a`.
+Both Identity modules inside the archive matched the directly validated staging
+modules byte for byte. Main promoted that checksummed archive after CI deployed
+and verified staging Identity version `42c4e54f-7c72-4211-87c5-5652fafb3a0b`.
+
+Cloudflare independently reported the following versions at 100% production
+traffic, all attributed to the release commit. The previous versions are the
+code rollback targets, in the order accepted by `scripts/rollback.sh`.
+
+| Worker | Active production version | Previous production version |
+| --- | --- | --- |
+| Identity | `36890cf3-17ce-4344-b686-2e79b3a90e4d` | `85e2c0cd-44bf-46d9-a3ad-5ff2fb2f759c` |
+| Login | `ec6495e7-5f8f-482e-b562-565bc574bbaa` | `435f5297-fe02-411b-96cb-e7be458ace50` |
+| Account | `e031de26-1956-4c2b-b345-f12bb8cee4f5` | `ae40172c-420c-45c7-aeb4-9d05989e8eeb` |
+| Notifications | `6cfec464-b866-44f9-8f28-4cbfb46ccf82` | `7e3297c0-536f-47c0-8064-915d885ea1d3` |
+| Decisions | `dbe9d319-c0c8-43fe-ace4-1e98703dabb6` | `1fd3e690-8be6-420b-83d7-0a56396d82e3` |
+
+In addition to CI smoke checks, an independent production run of
+`scripts/smoke.sh production` passed. Sorted public JSON for health, OIDC
+discovery, JWKS, capabilities and registration policy was identical before and
+after the rollout. Remote D1 reported no migrations to apply before or after
+promotion; no schema change is needed for code rollback.
