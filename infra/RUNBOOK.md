@@ -26,7 +26,7 @@ Cron、bindings 与非敏感变量的唯一事实源（single source of truth）
 ## 发布流水线 / Release pipeline
 
 ```text
-Rust + frontend matrix + contracts/migrations
+TypeScript Workers + frontend matrix + contracts/migrations
              │
              ▼
  Wrangler dry-runs → checksummed immutable bundle
@@ -189,14 +189,13 @@ status so permissions and configuration mistakes can be distinguished.
 
 ### Cached validation, not cached assumptions
 
-Rust and frontend jobs cache **successful validated outputs** using complete source,
-lockfile, toolchain and workflow-content hashes. These caches have no partial-key
-restore. A cache miss always runs the original focused checks; a hit still uploads
-an immutable artifact for the current revision. Identity request-boundary integration
-checks similarly reuse only an exact successful runtime-input hash. npm download
-caching is enabled for packaging and both deployments as well as validation jobs.
-The platform validation job remains inexpensive and unconditional. The repository
-lockfile advisory audit remains unconditional in the contracts job.
+Frontend jobs cache **successful validated outputs** using complete source, lockfile,
+and workflow hashes without partial-key restore. The Identity job typechecks and
+packages the TypeScript Worker once. Integration tests exercise the resulting
+JavaScript bundle and any WASM auxiliary modules; an exact successful runtime-input
+hash may skip repeated checks. Both environments deploy that same artifact with
+`--no-bundle`. npm download caching is enabled in validation, packaging and deploy
+jobs. The shared lockfile advisory audit remains unconditional in the contracts job.
 
 The checksummed release bundle, per-environment concurrency, staging gate, protected
 production environment, and stale-main rejection are unchanged. Documentation-only
@@ -231,31 +230,10 @@ runs on a validated-cache hit because Vite embeds `GITHUB_SHA` into failure supp
 receipts. Tests can reuse exact source validation, but a current release must not
 advertise the previous revision in diagnostics.
 
-Rust advisory freshness is deliberately independent of source validation caches.
-The Rust job always restores the pinned tool cache, installs `cargo-deny` if missing,
-and runs `cargo deny --locked check advisories` against the current advisory database.
-The non-advisory bans/licenses/sources policy remains on source-cache misses. Advisory
-databases are not included in the dependency cache. Frontend CI runs one TypeScript
-check, not both `lint` and `typecheck`: these scripts currently invoke the same compiler.
-By default cargo-deny fetches the configured remote advisory database on each check;
-we do not set `--offline` or `--disable-fetch`.
-[Cargo-deny advisory database freshness](https://embarkstudios.github.io/cargo-deny/checks/advisories/cfg.html)
-
-Hosted run `40648902822` exposed why dependency caches and validated outputs need
-different lifecycles: a newly disclosed Rust advisory failed the job after expensive
-tool/dependency installation, so the former success-only combined cache saved none
-of that reusable work. Tool binaries now use a separate exact version/toolchain key
-without `Cargo.lock`; Cargo registry and target data use a lockfile key with a Rust
-version restore prefix. Both dependency caches use explicit restore/save actions and
-save on failed checks when restoration succeeded and the exact key was absent.
-Both pinned tools are installed before advisory validation, so an advisory failure
-does not freeze an incomplete tool cache. Saving binaries additionally requires both
-tool installation steps to succeed; a failed tool installation cannot publish the
-immutable tools key. Missing binaries are still installed on
-subsequent runs; Cargo fingerprints validate reused target data. Only reproducible
-dependencies are cached this way: the validated Worker output remains success-only,
-and current advisories remain unconditional. Failed quality gates can reuse work,
-never certify a release.
+The prior Rust build, toolchain and behavioral reference remain under
+[`legacy`](../legacy/README.md). They are not built or included in the active release.
+The active Identity bundle includes only the pinned third-party Argon2 WebAssembly
+primitive, loaded through the TypeScript password adapter.
 
 Before the standalone journey workflow exists on the default branch, CI's existing
 manual dispatch can run the same staging probe using `delivery=staging-only` and

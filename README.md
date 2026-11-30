@@ -25,8 +25,8 @@ first-party Workers ──private binding── notifications.moesegfault.dev
 | `apps/account` | 资料、头像、联系方式、偏好、凭据、会话与应用授权体验 / modern self-service account experience |
 | `apps/notifications` | 第一方服务共享发件身份、品牌邮件和持久重试 / private first-party notification API, sender registry, branded email and durable delivery |
 | `apps/decisions` | 邮件决策链接、表单确认与持久服务回调 / capability links, explicit form confirmation and registered-service callbacks |
-| `crates/identity-domain` | 平台无关的领域类型与不变量 / platform-independent domain invariants |
-| `crates/identity-worker` | D1/R2、HTTP、OAuth/OIDC 与定时任务适配 / authority and protocol adapter |
+| `apps/identity` | TypeScript 身份权威：HTTP、OAuth/OIDC、D1/R2 与定时任务 / TypeScript authority and protocol adapter |
+| `legacy` | 旧 Rust Worker，作为行为对照 / previous Rust Worker, retained as a compatibility reference |
 | `openapi/identity.yaml` | OpenAPI 3.1.1 唯一 HTTP 契约 / canonical HTTP contract |
 | `migrations` | 只向前的 D1 模式演进 / forward-only D1 schema |
 
@@ -90,18 +90,15 @@ callback ownership; installing instructions does not provision runtime access.
 
 ## 本地开发 / Local development
 
-需要 Rust `1.88.0`、Node.js `24`、npm `11`，以及 WebAssembly target。
+需要 Node.js `24` 与 npm `11`。正常构建和发布不需要 Rust；只有 [旧实现的兼容性对照](legacy/README.md) 使用 Rust 工具链。
 
 ```bash
 npm ci --ignore-scripts
 npm audit --audit-level=high
 cp .dev.vars.example .dev.vars
 
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-cargo test --workspace --all-features --locked
-cargo check -p identity-worker --target wasm32-unknown-unknown --locked
-
+npm run typecheck:identity
+npm run dry-run:identity
 npm run typecheck:frontend-shared && npm run test:frontend-shared
 npm run lint:login && npm run typecheck:login && npm run test:login && npm run build:login
 npm run lint:account && npm run typecheck:account && npm run test:account && npm run build:account
@@ -109,20 +106,20 @@ npm run lint:openapi
 npm run migrate:local
 npm run test:migrations
 
-# worker-build 0.8.5 is required / 需要 worker-build 0.8.5
-npm run dry-run:identity
 node scripts/tests/security-boundary.mjs
+npm run test:device-authorization
+npm run test:registration-email
 npm run dry-run:login
 npm run dry-run:account
 ```
 
-依赖清单与锁文件应一同审查，确保 `npm ci` 和 Cargo `--locked` 检查可复现。Vendored Passkey crate 有独立锁文件且不属于工作区；修改它时须单独验证。避免没有兼容性或安全公告依据的版本变动，并让仓库内 SKILL 的集成说明与 discovery、OpenAPI 和实际处理器保持一致。
+使用 `npm run migrate:local` 初始化本地 D1，再运行 `npm run dev:identity` 启动本地 Identity（`http://localhost:8787`）。邮箱发送要在本地同时运行 Notifications，或使用测试夹具。
 
-Review dependency manifests with their lockfiles so `npm ci` and Cargo's `--locked` checks remain reproducible. The vendored Passkey crate is outside the workspace and has its own lockfile; validate it separately when changed. Avoid version-only churn without a concrete compatibility or advisory reason, and keep the checked-in SKILL's integration claims aligned with discovery, OpenAPI, and live handlers.
+Review dependency manifests with the shared lockfile. Keep the checked-in skill integration claims aligned with discovery, OpenAPI and the actual handlers. [Migration evidence](docs/research/typescript-backend-migration.md) documents the cross-runtime storage and cryptographic compatibility decisions.
 
 ## CI/CD 与 SRE
 
-GitHub Actions 对 Rust、Wasm、两个前端及共享浏览器原语、OpenAPI、全新和含数据的 D1 migration、隔离本地 D1 上的 Worker 请求边界、脚本和三个 Wrangler 包执行门禁。npm 工作区共享一个锁文件，依赖公告审计在契约任务中运行一次并阻止打包。`main` 把同一个校验和制品先部署至 staging 并冒烟验证，再经 GitHub Environment 提升至 production；不会在两个环境重新构建。
+GitHub Actions 对 TypeScript Workers、两个前端、OpenAPI、D1 迁移及隔离本地 Worker 上的关键用户旅程执行门禁。npm 工作区共享一个锁文件，依赖公告审计在契约任务中运行一次并阻止打包。`main` 将同一个带校验和的制品先部署至 staging 并冒烟验证，再经 GitHub Environment 提升至 production；不会在两个环境重新构建。
 
 可观测性是发布契约的一部分：结构化日志和关联 ID 必须覆盖认证与 OAuth 路径，指标保持低基数，SLO 同时约束可用性与延迟。告警、回滚、迁移和故障响应见 [`infra/RUNBOOK.md`](infra/RUNBOOK.md)。
 

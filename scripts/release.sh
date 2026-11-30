@@ -19,7 +19,7 @@ fi
 : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
 : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is required}"
 : "${CLOUDFLARE_ZONE_ID:?CLOUDFLARE_ZONE_ID is required for platform domains}"
-test -f crates/identity-worker/build/worker/shim.mjs
+test -f dist/identity/index.js
 test -f apps/login/dist/index.html
 test -f apps/account/dist/index.html
 test -f dist/platform/notifications/index.js
@@ -59,6 +59,7 @@ deploy_unit() {
   # 域名属于由 bootstrap-cloudflare.sh 调和的长期基础设施。将其与应用发布分离后，
   # 最小权限 CI token 无需 zone-route 权限即可发布代码。
   case "$config" in
+    wrangler.identity.jsonc) args+=(dist/identity/index.js --no-bundle --minify=false) ;;
     wrangler.notifications.jsonc) args+=(dist/platform/notifications/index.js --no-bundle --minify=false) ;;
     wrangler.decisions.jsonc) args+=(dist/platform/decisions/index.js --no-bundle --minify=false) ;;
   esac

@@ -65,8 +65,8 @@ test("documentation and Skill-only main pushes do not enter automatic delivery",
 
 test("runtime, unknown extensions, migrations, workflows and mixed changes still run", () => {
   for (const path of [
-    "crates/identity-worker/src/lib.rs", "apps/login/src/main.tsx",
-    "migrations/0010_add_contact.sql", "wrangler.identity.jsonc", "Cargo.lock",
+    "apps/identity/src/index.ts", "apps/login/src/main.tsx",
+    "migrations/0010_add_contact.sql", "wrangler.identity.jsonc", "legacy/Cargo.lock",
     "package-lock.json", "scripts/release.sh", ".github/workflows/ci.yml",
     "docs/runtime.json", "skills/moesegfault-identity/tool.mjs",
     "apps/login/README.md", "docs/configuration.MD",
@@ -87,17 +87,18 @@ test("deployment still requires tested package and staging; PR and manual produc
   assert.match(production, /if: github.event_name == 'push' && github.ref == 'refs\/heads\/main'/);
   assert.match(production, /needs: deploy-staging/);
   assert.ok(production.includes('test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"'));
-  assert.match(workflow, /quality-gate:\n[\s\S]*?if: always\(\)\n    needs: \[rust, frontend, platform, contracts, package\]/);
+  assert.match(workflow, /quality-gate:\n[\s\S]*?if: always\(\)\n    needs: \[identity, frontend, platform, contracts, package\]/);
 });
 
 test('five-unit delivery keeps private services inaccessible and promotes bundled platform code', () => {
-  assert.match(workflow, /needs: \[rust, frontend, platform, contracts\]/);
+  assert.match(workflow, /needs: \[identity, frontend, platform, contracts\]/);
   assert.match(workflow, /npm run typecheck:platform/);
   assert.match(workflow, /npm run test:platform/);
   assert.match(workflow, /dist\/platform/);
   const release = readFileSync(new URL('../release.sh', import.meta.url), 'utf8');
   assert.match(release, /node scripts\/provision-platform\.mjs "\$TARGET"/);
   assert.match(release, /for unit in notifications decisions/);
+  assert.match(release, /dist\/identity\/index\.js --no-bundle/);
   assert.match(release, /dist\/platform\/notifications\/index\.js --no-bundle/);
   assert.match(release, /dist\/platform\/decisions\/index\.js --no-bundle/);
   assert.ok(release.indexOf('for unit in notifications decisions') < release.indexOf('deploy_unit "$IDENTITY_CONFIG"'));
@@ -105,7 +106,7 @@ test('five-unit delivery keeps private services inaccessible and promotes bundle
 });
 
 test('validated-result caches require exact complete-input keys; deployment package remains checksummed', () => {
-  for (const id of ['identity-build', 'frontend-build', 'identity-integration']) {
+  for (const id of ['frontend-build', 'identity-integration']) {
     const block = workflow.match(new RegExp(`id: ${id}\\n([\\s\\S]*?)(?=      - name:|      - uses:)`))?.[1];
     assert.ok(block, id);
     assert.match(block, /hashFiles\(/);
@@ -116,43 +117,23 @@ test('validated-result caches require exact complete-input keys; deployment pack
   assert.match(workflow, /sha256sum --check release-\$\{GITHUB_SHA\}\.sha256/);
 });
 
-test('dynamic Rust advisories remain fresh on validated source-cache hits', () => {
-  const cargoCache = workflow.match(/      - name: Restore Cargo data[^\n]*\n([\s\S]*?)(?=      - name:)/)?.[1];
-  assert.ok(cargoCache);
-  assert.doesNotMatch(cargoCache, /if:/);
-  for (const name of ['Install pinned advisory checker', 'Check current Rust advisories']) {
-    const step = workflow.match(new RegExp(`      - name: ${name}\\n([\\s\\S]*?)(?=      - name:)`))?.[1];
-    assert.ok(step, name);
-    assert.doesNotMatch(step, /if:/);
-  }
-  assert.match(workflow, /run: cargo deny --locked check advisories/);
-  assert.match(workflow, /cargo deny --locked check bans licenses sources/);
+test('Identity is packaged from TypeScript and release tests consume that exact artifact', () => {
+  const identity = workflow.match(/\n  identity:\n([\s\S]*?)\n  frontend:/)?.[1];
+  assert.ok(identity);
+  assert.match(identity, /npm ci --ignore-scripts/);
+  assert.match(identity, /npm run typecheck:identity/);
+  assert.match(identity, /npm run build:identity/);
+  assert.match(identity, /path: dist\/identity\//);
+  assert.doesNotMatch(identity, /worker-build|cargo|legacy/);
+  const integration = workflow.match(/\n  package:\n([\s\S]*?)\n  deploy-staging:/)?.[1];
+  assert.ok(integration);
+  assert.match(integration, /npm run test:password-security/);
+  assert.match(integration, /npm run test:device-authorization/);
+  assert.match(integration, /dist\/identity\/index\.js --no-bundle --minify=false --dry-run/);
+  assert.match(integration, /release-\$\{GITHUB_SHA\}\.tar\.gz dist\/identity/);
+  assert.match(workflow, /npm audit --audit-level=high/);
   assert.match(workflow, /npm run typecheck --workspace=@moesegfault\/\$\{\{ matrix\.app \}\}/);
   assert.doesNotMatch(workflow, /npm run lint --workspace=@moesegfault\/\$\{\{ matrix\.app \}\}/);
-});
-
-test('dependency caches survive failed gates without certifying failed build artifacts', () => {
-  for (const id of ['cargo-tools', 'cargo-data']) {
-    const restore = workflow.match(new RegExp(`id: ${id}\\n([\\s\\S]*?)(?=      - name:)`))?.[1];
-    assert.ok(restore, id);
-    assert.match(restore, /uses: actions\/cache\/restore@/);
-    const save = workflow.match(new RegExp(`if: always\\(\\) && steps\\.${id}\\.outcome == 'success' && steps\\.${id}\\.outputs\\.cache-hit != 'true'[^\\n]*\\n([\\s\\S]*?)(?=      - name:)`))?.[1];
-    assert.ok(save, id);
-    assert.match(save, /uses: actions\/cache\/save@/);
-    assert.ok(save.includes(`key: \${{ steps.${id}.outputs.cache-primary-key }}`));
-    if (id === 'cargo-tools') assert.doesNotMatch(restore, /Cargo\.lock|restore-keys:/);
-    else assert.match(restore, /restore-keys:/);
-  }
-  const validatedBuild = workflow.match(/id: identity-build\n([\s\S]*?)(?=      - name:)/)?.[1];
-  assert.ok(validatedBuild);
-  assert.match(validatedBuild, /uses: actions\/cache@/);
-  assert.doesNotMatch(validatedBuild, /always\(\)|actions\/cache\/save@/);
-  const toolSaveCondition = workflow.match(/- name: Save pinned Cargo tools[^\n]*\n        if: ([^\n]+)/)?.[1];
-  assert.ok(toolSaveCondition);
-  for (const id of ['cargo-advisory-tool', 'cargo-build-tool']) {
-    assert.ok(toolSaveCondition.includes(`steps.${id}.outcome == 'success'`));
-  }
-  assert.ok(workflow.indexOf('id: cargo-build-tool') < workflow.indexOf('- name: Check current Rust advisories'));
 });
 
 test('optional platform journey is dispatch-only staging and always restores the inert fixture', () => {

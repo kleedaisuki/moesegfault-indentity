@@ -14,8 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const wrangler = join(root, "node_modules", "wrangler", "bin", "wrangler.js");
-const shim = join(root, "crates", "identity-worker", "build", "worker", "shim.mjs");
-const wasm = join(root, "crates", "identity-worker", "build", "index_bg.wasm");
+const shim = process.env.IDENTITY_WORKER_ENTRY ?? join(root, "dist/identity/index.js");
 const stateRoot = join(root, ".temp");
 const loginOrigin = "http://localhost:5173";
 const foreignOrigin = "https://attacker.example";
@@ -23,7 +22,6 @@ const operation = "authenticateWithPassword";
 
 assert.ok(existsSync(wrangler), "Run npm ci before this test");
 assert.ok(existsSync(shim), "Run npm run build:identity before this test");
-assert.ok(existsSync(wasm), "Worker WASM artifact is missing");
 mkdirSync(stateRoot, { recursive: true });
 const state = mkdtempSync(join(stateRoot, "security-boundary-"));
 
@@ -87,7 +85,7 @@ runWrangler([
 
 const port = await freePort();
 const base = `http://127.0.0.1:${port}`;
-const worker = spawn(process.execPath, [wrangler, "dev", "--local", "--config=wrangler.identity.jsonc",
+const worker = spawn(process.execPath, [wrangler, "dev", shim, ...(process.env.IDENTITY_WORKER_ENTRY ? [] : ["--no-bundle"]), "--local", "--config=wrangler.identity.jsonc",
   "--ip=127.0.0.1", `--port=${port}`, `--persist-to=${state}`,
   `--var=LOGIN_ORIGIN:${loginOrigin}`, "--var=ACCOUNT_ORIGIN:http://localhost:5174",
   "--var=CSRF_PEPPER:test-only-csrf-pepper", "--var=TRANSACTION_PEPPER:test-only-transaction-pepper",

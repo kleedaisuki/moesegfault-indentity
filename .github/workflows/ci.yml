@@ -43,86 +43,27 @@ env:
   NODE_VERSION: 24.8.0
 
 jobs:
-  rust:
-    name: Rust quality and Worker build
+  identity:
+    name: TypeScript Identity Worker
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
-      - name: Reuse validated identity build
-        id: identity-build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
-          path: crates/identity-worker/build
-          key: ${{ runner.os }}-identity-validated-v1-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'rustfmt.toml', 'deny.toml', '.github/workflows/ci.yml') }}
-      - name: Restore pinned Cargo tools
-        id: cargo-tools
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cargo/bin
-          key: ${{ runner.os }}-rust-1.88.0-tools-wb0.8.5-deny0.20.2-v1
-      - name: Restore Cargo data / 恢复 Cargo 数据
-        id: cargo-data
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target
-          key: ${{ runner.os }}-rust-1.88.0-data-v1-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-rust-1.88.0-data-v1-
-      - name: Confirm pinned toolchain / 确认固定工具链
-        if: steps.identity-build.outputs.cache-hit != 'true'
-        run: rustc --version && cargo --version && rustup target list --installed | grep -Fx wasm32-unknown-unknown
-      - name: Install pinned advisory checker
-        id: cargo-advisory-tool
-        run: command -v cargo-deny >/dev/null || cargo install cargo-deny --version 0.20.2 --locked
-      - name: Install pinned build tool
-        id: cargo-build-tool
-        run: command -v worker-build >/dev/null || cargo install worker-build --version 0.8.5 --locked
-      - name: Check current Rust advisories
-        run: cargo deny --locked check advisories
-      - name: Format, lint, and test / 格式、静态检查与测试
-        if: steps.identity-build.outputs.cache-hit != 'true'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Typecheck and bundle Identity
         run: |
-          cargo fmt --all -- --check
-          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-          cargo test --workspace --all-features --locked
-          cargo deny --locked check bans licenses sources
-      - name: Verify vendored WebAuthn and WASM / 验证 WebAuthn 补丁与 WASM
-        if: steps.identity-build.outputs.cache-hit != 'true'
-        run: |
-          cargo fmt --manifest-path crates/vendor/passkey-auth-worker/Cargo.toml -- --check
-          cargo test --manifest-path crates/vendor/passkey-auth-worker/Cargo.toml --locked --lib --tests
-          cargo check --manifest-path crates/vendor/passkey-auth-worker/Cargo.toml --locked --target wasm32-unknown-unknown
-          cargo check --package identity-worker --target wasm32-unknown-unknown --locked
-      - name: Build identity Worker / 构建 Identity Worker
-        if: steps.identity-build.outputs.cache-hit != 'true'
-        working-directory: crates/identity-worker
-        run: worker-build --release
-      - name: Save pinned Cargo tools even after failed checks
-        if: always() && steps.cargo-tools.outcome == 'success' && steps.cargo-tools.outputs.cache-hit != 'true' && steps.cargo-advisory-tool.outcome == 'success' && steps.cargo-build-tool.outcome == 'success'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cargo/bin
-          key: ${{ steps.cargo-tools.outputs.cache-primary-key }}
-      - name: Save Cargo data even after failed checks
-        if: always() && steps.cargo-data.outcome == 'success' && steps.cargo-data.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target
-          key: ${{ steps.cargo-data.outputs.cache-primary-key }}
-      - name: Upload identity artifact / 上传 Identity 制品
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+          npm run typecheck:identity
+          npm run build:identity
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: identity-worker-${{ github.sha }}
-          path: crates/identity-worker/build/
+          path: dist/identity/
           if-no-files-found: error
           retention-days: 14
 
@@ -259,7 +200,7 @@ jobs:
 
   package:
     name: Immutable deployment package
-    needs: [rust, frontend, platform, contracts]
+    needs: [identity, frontend, platform, contracts]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -278,8 +219,8 @@ jobs:
           path: .temp/artifacts
       - name: Restore artifact layout / 恢复制品目录
         run: |
-          mkdir -p crates/identity-worker/build apps/login/dist apps/account/dist dist/platform
-          cp -a .temp/artifacts/identity-worker-${GITHUB_SHA}/. crates/identity-worker/build/
+          mkdir -p dist/identity apps/login/dist apps/account/dist dist/platform
+          cp -a .temp/artifacts/identity-worker-${GITHUB_SHA}/. dist/identity/
           cp -a .temp/artifacts/login-assets-${GITHUB_SHA}/. apps/login/dist/
           cp -a .temp/artifacts/account-assets-${GITHUB_SHA}/. apps/account/dist/
           cp -a .temp/artifacts/platform-workers-${GITHUB_SHA}/. dist/platform/
@@ -288,7 +229,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .temp/identity-integration-passed
-          key: ${{ runner.os }}-identity-integration-v1-${{ hashFiles('crates/**', 'migrations/**', 'scripts/**', 'wrangler.*.jsonc', 'Cargo.lock', 'package-lock.json', '.github/workflows/ci.yml') }}
+          key: ${{ runner.os }}-identity-typescript-integration-v1-${{ hashFiles('apps/identity/**', 'migrations/**', 'scripts/**', 'wrangler.*.jsonc', 'package.json', 'package-lock.json', '.github/workflows/ci.yml') }}
       - name: Verify Worker request boundary / 验证 Worker 请求边界
         if: steps.identity-integration.outputs.cache-hit != 'true'
         run: node scripts/tests/security-boundary.mjs
@@ -304,17 +245,28 @@ jobs:
       - name: Verify session activity RPC budget / 验证会话活动 RPC 预算
         if: steps.identity-integration.outputs.cache-hit != 'true'
         run: npm run test:session-performance
+      - name: Verify device grant and refresh rotation
+        if: steps.identity-integration.outputs.cache-hit != 'true'
+        run: npm run test:device-authorization
+      - name: Verify confidential Authorization Code and RP logout
+        if: steps.identity-integration.outputs.cache-hit != 'true'
+        run: node --test apps/identity/test/oauth-code-journey.test.ts
+      - name: Verify provider binding and scheduled audit archive
+        if: steps.identity-integration.outputs.cache-hit != 'true'
+        env:
+          IDENTITY_BINDING_CANDIDATE_ONLY: '1'
+        run: node --test apps/identity/test/bindings-journey.test.ts apps/identity/test/audit-archive.test.ts
       - name: Record successful identity integration suite
         if: steps.identity-integration.outputs.cache-hit != 'true'
         run: mkdir -p .temp && printf '%s\n' "$GITHUB_SHA" > .temp/identity-integration-passed
       - name: Dry-run every deployment unit / 演练所有发布单元
         run: |
-          npx --no-install wrangler deploy --dry-run --outdir=dist/dry-run/identity --env production --config wrangler.identity.jsonc
+          npx --no-install wrangler deploy dist/identity/index.js --no-bundle --minify=false --dry-run --outdir=dist/dry-run/identity --env production --config wrangler.identity.jsonc
           npx --no-install wrangler deploy --dry-run --outdir=dist/dry-run/login --env production --config wrangler.login.jsonc
           npx --no-install wrangler deploy --dry-run --outdir=dist/dry-run/account --env production --config wrangler.account.jsonc
       - name: Create checksummed release bundle / 创建带校验和的发布包
         run: |
-          tar -czf release-${GITHUB_SHA}.tar.gz crates/identity-worker/build apps/login/dist apps/account/dist dist/platform apps/notifications apps/decisions apps/platform-journey packages/service-platform migrations wrangler.*.jsonc scripts
+          tar -czf release-${GITHUB_SHA}.tar.gz dist/identity apps/login/dist apps/account/dist dist/platform apps/notifications apps/decisions apps/platform-journey packages/service-platform migrations wrangler.*.jsonc scripts
           sha256sum release-${GITHUB_SHA}.tar.gz > release-${GITHUB_SHA}.sha256
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -425,14 +377,14 @@ jobs:
   quality-gate:
     name: Required quality gate
     if: always()
-    needs: [rust, frontend, platform, contracts, package]
+    needs: [identity, frontend, platform, contracts, package]
     runs-on: ubuntu-24.04
     steps:
       - name: Require all quality jobs / 要求所有质量任务通过
         env:
-          RUST: ${{ needs.rust.result }}
+          IDENTITY: ${{ needs.identity.result }}
           FRONTEND: ${{ needs.frontend.result }}
           PLATFORM: ${{ needs.platform.result }}
           CONTRACTS: ${{ needs.contracts.result }}
           PACKAGE: ${{ needs.package.result }}
-        run: test "$RUST $FRONTEND $PLATFORM $CONTRACTS $PACKAGE" = "success success success success success"
+        run: test "$IDENTITY $FRONTEND $PLATFORM $CONTRACTS $PACKAGE" = "success success success success success"

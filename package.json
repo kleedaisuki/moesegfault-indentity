@@ -9,6 +9,7 @@
     "npm": ">=11.0.0"
   },
   "workspaces": [
+    "apps/identity",
     "apps/login",
     "apps/account",
     "packages/frontend-shared",
@@ -17,7 +18,10 @@
     "packages/service-platform"
   ],
   "scripts": {
-    "build:identity": "worker-build --release crates/identity-worker",
+    "build:identity": "wrangler deploy --dry-run --outdir=dist/identity --env production --config wrangler.identity.jsonc",
+    "build:identity-legacy": "cd legacy/crates/identity-worker && worker-build --release",
+    "typecheck:identity": "npm run typecheck --workspace=@moesegfault/identity",
+    "dev:identity": "wrangler dev --local --persist-to=.wrangler/ci --config wrangler.identity.jsonc",
     "build:login": "npm run build --workspace=@moesegfault/login",
     "build:account": "npm run build --workspace=@moesegfault/account",
     "lint:login": "npm run lint --workspace=@moesegfault/login",
@@ -37,9 +41,9 @@
     "test:recovery-authority": "node scripts/tests/recovery-authority.mjs",
     "test:password-rate-limit": "node scripts/tests/password-rate-limit.mjs",
     "test:password-security": "node scripts/tests/password-security.mjs",
-    "test:session-performance": "node crates/identity-worker/tests/session-performance.mjs",
+    "test:session-performance": "node scripts/tests/session-performance.mjs",
     "test:http-latency": "node --test scripts/tests/http-latency.mjs",
-    "package:identity": "wrangler deploy --dry-run --outdir=dist/dry-run/identity --env production --config wrangler.identity.jsonc",
+    "package:identity": "wrangler deploy dist/identity/index.js --no-bundle --minify=false --dry-run --outdir=dist/dry-run/identity --env production --config wrangler.identity.jsonc",
     "dry-run:identity": "npm run build:identity && npm run package:identity",
     "dry-run:login": "wrangler deploy --dry-run --outdir=dist/dry-run/login --env production --config wrangler.login.jsonc",
     "dry-run:account": "wrangler deploy --dry-run --outdir=dist/dry-run/account --env production --config wrangler.account.jsonc",

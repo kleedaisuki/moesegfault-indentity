@@ -19,7 +19,7 @@ db.exec(readFileSync(join(root, "migrations/0006_password_rate_limit.sql"), "utf
 
 // Extract the actual Worker UPSERT rather than testing a second SQL copy.
 // 直接提取 Worker 使用的 UPSERT，避免测试一份会漂移的 SQL 副本。
-const source = readFileSync(join(root, "crates/identity-worker/src/password.rs"), "utf8");
+const source = readFileSync(join(root, "apps/identity/src/password.ts"), "utf8");
 const match = source.match(/"INSERT INTO password_auth_attempts[\s\S]*?RETURNING attempt_count"/);
 assert.ok(match, "Worker attempt reservation SQL not found");
 const sql = match[0].slice(1, -1).replace(/\\\r?\n\s*/g, "");
