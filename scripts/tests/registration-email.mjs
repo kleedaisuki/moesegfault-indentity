@@ -2,27 +2,25 @@
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, mkdirSync, mkdtempSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { resolve, dirname, join } from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
 const root = resolve(import.meta.dirname, "../..");
-// Workers rejects redirect:"error" before sending. Browser Fetch supports it;
-// this guard deliberately applies only to Rust Worker request construction.
-for (const name of readdirSync(join(root, "crates/identity-worker/src")).filter(name => name.endsWith(".rs"))) {
-  assert.doesNotMatch(readFileSync(join(root, "crates/identity-worker/src", name), "utf8"), /\bRequestRedirect\s*::\s*Error\b/, `${name}: use manual redirects and enforce the expected response status`);
-}
 const temp = join(root, ".temp", "registration-email");
 mkdirSync(temp, { recursive: true });
 const state = mkdtempSync(join(temp, "worker-"));
-const build = process.env.IDENTITY_BUILD_DIR ? resolve(process.env.IDENTITY_BUILD_DIR) : join(root, "crates/identity-worker/build");
+const bundle = resolve(process.env.IDENTITY_WORKER_BUNDLE ?? join(process.env.IDENTITY_BUILD_DIR ?? "dist/identity", "index.js"));
+const build = dirname(bundle);
+const modules = [
+  { type: "ESModule", path: bundle },
+  ...readdirSync(build).filter(name => name.endsWith(".wasm")).map(name =>
+    ({ type: "CompiledWasm", path: join(build, name) })),
+];
 const pepper = "fixture-only-email-pepper";
 const origin = "https://login.example.test";
 const notificationRequests = [];
 let notificationStatus = 202;
-const identityWorker = { name: "identity", modulesRoot: root, modules: [
-  { type: "ESModule", path: join(build, "index.js") },
-  { type: "CompiledWasm", path: join(build, "index_bg.wasm") },
-], compatibilityDate: "2026-09-15", bindings: {
+const identityWorker = { name: "identity", modulesRoot: root, modules, compatibilityDate: "2026-09-15", bindings: {
   ENVIRONMENT: "staging", AVATAR_PUBLIC_ORIGIN: "https://avatars.example.test", LOGIN_ORIGIN: origin, ACCOUNT_ORIGIN: "https://account.example.test",
   ISSUER: "https://identity.example.test", OAUTH_ENABLED: "false",
   CSRF_PEPPER: "fixture-only-csrf", SESSION_PEPPER: "fixture-only-session",

@@ -15,7 +15,7 @@ const root = resolve(import.meta.dirname, '../..');
 const browserOnly = process.argv.includes('--browser-only');
 const withBrowser = browserOnly || process.argv.includes('--browser');
 const wrangler = join(root, 'node_modules/wrangler/bin/wrangler.js');
-const shim = join(root, 'crates/identity-worker/build/worker/shim.mjs');
+const shim = process.env.IDENTITY_WORKER_ENTRY ?? join(root, 'dist/identity/index.js');
 assert.ok(existsSync(wrangler), 'Run npm ci first');
 assert.ok(existsSync(shim), 'Run npm run build:identity first');
 mkdirSync(join(root, '.temp'), {recursive: true});
@@ -51,7 +51,7 @@ const config = join(state, 'wrangler.json');
 const prepared = spawnSync(process.execPath, ['scripts/prepare-migrations.mjs', 'staging'], {cwd: root, encoding: 'utf8'});
 assert.equal(prepared.status, 0, `${prepared.stdout}\n${prepared.stderr}`);
 writeFileSync(config, JSON.stringify({
-  name: 'device-authorization-journey', main: shim, compatibility_date: '2026-09-15',
+  name: 'device-authorization-journey', main: shim, no_bundle: !process.env.IDENTITY_WORKER_ENTRY, compatibility_date: '2026-09-15',
   vars: {
     ENVIRONMENT: 'staging', ISSUER: base, LOGIN_ORIGIN: loginOrigin, ACCOUNT_ORIGIN: 'http://localhost:5174',
     AVATAR_PUBLIC_ORIGIN: 'https://avatars.example.test',

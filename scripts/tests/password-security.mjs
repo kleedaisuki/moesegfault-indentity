@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const wrangler = join(root, "node_modules", "wrangler", "bin", "wrangler.js");
-const shim = join(root, "crates", "identity-worker", "build", "worker", "shim.mjs");
+const shim = process.env.IDENTITY_WORKER_ENTRY ?? join(root, "dist/identity/index.js");
 const origin = "http://localhost:5174";
 const sessionPepper = "test-only-session-pepper";
 const csrfPepper = "test-only-csrf-pepper";
@@ -88,7 +88,7 @@ query(`INSERT INTO oauth_refresh_token_families(refresh_token_family_id,client_i
 
 const port = await freePort();
 const base = `http://127.0.0.1:${port}`;
-const worker = spawn(process.execPath, [wrangler, "dev", "--local", "--config=wrangler.identity.jsonc", "--ip=127.0.0.1", `--port=${port}`, `--persist-to=${state}`,
+const worker = spawn(process.execPath, [wrangler, "dev", shim, ...(process.env.IDENTITY_WORKER_ENTRY ? [] : ["--no-bundle"]), "--local", "--config=wrangler.identity.jsonc", "--ip=127.0.0.1", `--port=${port}`, `--persist-to=${state}`,
   "--var=LOGIN_ORIGIN:http://localhost:5173", `--var=ACCOUNT_ORIGIN:${origin}`, `--var=SESSION_PEPPER:${sessionPepper}`,
   `--var=CSRF_PEPPER:${csrfPepper}`, `--var=TRANSACTION_PEPPER:${transactionPepper}`], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
 let diagnostics = "";

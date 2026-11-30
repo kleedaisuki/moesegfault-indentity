@@ -1,8 +1,9 @@
 /**
- * Verify session-renewal semantics and count actual D1 calls through the release Wasm Worker.
- * Run: npm run build:identity && node crates/identity-worker/tests/session-performance.mjs
+ * Verify session-renewal semantics and count actual D1 calls through the bundled Identity Worker.
+ * Run: npm run build:identity && node scripts/tests/session-performance.mjs
  * Optional comparison: append --baseline=.temp/performance-2026-10-01/backend-before
  * Optional timings without a baseline: append --benchmark; password cost: --benchmark-password
+ * Compare with the archived implementation in the same run: --compare-legacy
  * All fixtures and instrumentation live under repository-local .temp; no remote services are used.
  */
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
-const root = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const tempRoot = join(root, ".temp", "performance-2026-10-01");
 mkdirSync(tempRoot, { recursive: true });
 const state = mkdtempSync(join(tempRoot, "session-worker-"));
@@ -27,7 +28,7 @@ const baseBindings = { ENVIRONMENT: "staging", SESSION_PEPPER: secret, CSRF_PEPP
   AVATAR_PUBLIC_ORIGIN: "https://avatars.example.test", ISSUER: "https://identity.example.test" };
 
 /** Create a real workerd instance with request-local counting around its actual D1 binding. */
-async function runtime(buildDirectory, label) {
+async function runtime(buildDirectory, label, legacy = false) {
   const build = resolve(root, buildDirectory);
   const wrapper = join(state, `${label}.mjs`);
   const imported = relative(state, join(build, "index.js")).replaceAll("\\", "/");
@@ -65,8 +66,8 @@ export default class extends WorkerEntrypoint {
       const value = target[property];
       return typeof value === "function" ? value.bind(target) : value;
     }});
-    const identity = new Identity(this.ctx, { ...this.env, DB: database(this.env.DB) });
-    const response = await identity.fetch(request);
+    const env = { ...this.env, DB: database(this.env.DB) };
+    const response = ${legacy ? 'await new Identity(this.ctx, env).fetch(request)' : 'await Identity.fetch(request, env, this.ctx)'};
     response.headers.set("x-test-d1-calls", JSON.stringify(calls));
     return response;
   }
@@ -74,7 +75,8 @@ export default class extends WorkerEntrypoint {
 `);
   return new Miniflare(convertV4MiniflareOptions({ modulesRoot: root, modules: [
     { type: "ESModule", path: wrapper }, { type: "ESModule", path: join(build, "index.js") },
-    { type: "CompiledWasm", path: join(build, "index_bg.wasm") },
+    ...readdirSync(build).filter(name => name.endsWith(".wasm")).map(name =>
+      ({ type: "CompiledWasm", path: join(build, name) })),
   ], compatibilityDate: "2026-09-15", bindings: baseBindings, d1Databases: { DB: "session-performance" },
     persist: join(state, label) }));
 }
@@ -155,13 +157,18 @@ async function verify(mf, db) {
   assert.equal(genericDue.calls.length, 2, "Generic due session must still renew");
 }
 
-const current = await runtime("crates/identity-worker/build", "after");
+const legacy = process.argv.includes("--legacy");
+const current = await runtime(legacy ? "legacy/crates/identity-worker/build" : "dist/identity", "after", legacy);
 let baseline;
 try {
   const currentDb = await seed(current);
   await verify(current, currentDb);
   const baselineArgument = process.argv.find(arg => arg.startsWith("--baseline="));
-  if (baselineArgument) { baseline = await runtime(baselineArgument.slice(11), "before"); await seed(baseline); }
+  const compareLegacy = process.argv.includes("--compare-legacy");
+  if (compareLegacy || baselineArgument) {
+    baseline = await runtime(baselineArgument?.slice(11) ?? "legacy/crates/identity-worker/build", "before", true);
+    await seed(baseline);
+  }
   const results = [];
   for (const delay of baselineArgument || process.argv.includes("--benchmark") ? [0, 20, 80] : []) {
     for (const mf of [baseline, current].filter(Boolean)) for (let i = 0; i < 5; i++) await request(mf, "/v1/me", delay);
@@ -171,7 +178,7 @@ try {
       for (const [mf, samples] of order) if (mf) {
         const measured = await request(mf, "/v1/me", delay);
         assert.equal(measured.status, 200);
-        assert.equal(measured.calls.length, mf === current ? 3 : 4);
+        assert.equal(measured.calls.length, mf === current || !baselineArgument ? 3 : 4);
         samples.push(measured.elapsed);
       }
     }
@@ -179,24 +186,32 @@ try {
   }
   let passwordTiming = null;
   if (process.argv.includes("--benchmark-password")) {
-    const browser = await current.dispatchFetch("https://identity.example.test/v1/browser-context", { headers: { origin: baseBindings.LOGIN_ORIGIN } });
-    const browserCookie = browser.headers.get("set-cookie").split(";")[0];
-    const { csrf_token: csrf } = await browser.json();
-    const samples = [];
-    for (let i = 0; i < 15; i++) {
-      const start = performance.now();
-      const response = await current.dispatchFetch("https://identity.example.test/v1/password/authentications", {
-        method: "POST", headers: { origin: baseBindings.LOGIN_ORIGIN, cookie: browserCookie,
-          "content-type": "application/json", "x-moesegfault-csrf": csrf, "idempotency-key": `perf-password-${randomUUID()}` },
-        body: JSON.stringify({ login: `unknown-${randomUUID()}`, password: "fixture safe password only" }),
-      });
-      await response.json();
-      assert.equal(response.status, 401, "Unknown identifiers must exercise dummy Argon2 and deny login");
-      if (i >= 3) samples.push(performance.now() - start);
+    const contexts = [];
+    for (const worker of [current, baseline].filter(Boolean)) {
+      const response = await worker.dispatchFetch("https://identity.example.test/v1/browser-context",
+        { headers: { origin: baseBindings.LOGIN_ORIGIN } });
+      const browserCookie = response.headers.get("set-cookie").split(";")[0];
+      const { csrf_token: csrf } = await response.json();
+      contexts.push({ worker, browserCookie, csrf, samples: [] });
     }
-    passwordTiming = summary(samples);
+    for (let i = 0; i < 15; i++) {
+      for (const { worker, browserCookie, csrf, samples } of i % 2 ? [...contexts].reverse() : contexts) {
+        const start = performance.now();
+        const response = await worker.dispatchFetch("https://identity.example.test/v1/password/authentications", {
+          method: "POST", headers: { origin: baseBindings.LOGIN_ORIGIN, cookie: browserCookie,
+            "content-type": "application/json", "x-moesegfault-csrf": csrf, "idempotency-key": `perf-password-${randomUUID()}` },
+          body: JSON.stringify({ login: `unknown-${randomUUID()}`, password: "fixture safe password only" }),
+        });
+        const value = await response.json();
+        assert.equal(response.status, 401, `Unknown identifiers must exercise dummy Argon2: ${value.error_code}`);
+        if (i >= 3) samples.push(performance.now() - start);
+      }
+    }
+    passwordTiming = compareLegacy
+      ? { current: summary(contexts[0].samples), reference: summary(contexts[1].samples) }
+      : summary(contexts[0].samples);
   }
-  const report = { environment: { node: process.version, platform: process.platform, miniflare: "local workerd release Wasm", repetitions: 25, warmup: 5 },
+  const report = { environment: { node: process.version, platform: process.platform, miniflare: "local workerd packaged Worker", repetitions: 25, warmup: 5 },
     verified: ["fresh skips write", "due renews", "generic session fresh/due", "concurrent CAS", "absolute expiry cap", "idle expired denied", "absolute expired denied", "revoked denied", "inactive principal denied", "HTTP projection unchanged"], results, password_timing: passwordTiming };
   writeFileSync(join(state, "results.json"), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({ artifact: relative(root, join(state, "results.json")), ...report }, null, 2));

@@ -9,13 +9,14 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 const root = new URL("../../", import.meta.url);
-const source = readFileSync(new URL("crates/identity-worker/src/repository.rs", root), "utf8");
+const source = readFileSync(new URL("apps/identity/src/repository-recovery.ts", root), "utf8");
 
 /** Read the exact SQL used by recovery, so this regression test follows implementation changes. / 提取恢复实现实际使用的 SQL。 */
-function recoverySql(name) {
-  const match = source.match(new RegExp(`const ${name}: &str =\\s*"([^"]+)";`));
-  assert.ok(match, `Missing recovery SQL constant ${name}`);
-  return match[1];
+function recoverySql(predicate) {
+  const statements = [...source.matchAll(/db\.prepare\((['"])([^\r\n]+?)\1\)/g)].map(match => match[2]);
+  const sql = statements.find(statement => statement.startsWith(predicate));
+  assert.ok(sql, `Missing recovery SQL for ${predicate}`);
+  return sql;
 }
 
 /** Construct an FK-enforced database with the deployed foundation tables. / 用部署的基础表建立强制外键的数据库。 */
@@ -72,8 +73,8 @@ function seed(db) {
   `);
 }
 
-const deletePassword = recoverySql("RECOVERY_DELETE_PASSWORD_SQL");
-const revokeBindings = recoverySql("RECOVERY_REVOKE_BINDINGS_SQL");
+const deletePassword = recoverySql("DELETE FROM password_credentials ");
+const revokeBindings = recoverySql("UPDATE identity_bindings SET ");
 const db = database();
 seed(db);
 const passwordLogin = db.prepare("SELECT count(*) AS n FROM identifiers i JOIN principals p ON p.principal_id=i.principal_id JOIN password_credentials c ON c.principal_id=p.principal_id WHERE i.kind='username' AND i.normalized_value='owner' AND p.lifecycle_state='active'");
