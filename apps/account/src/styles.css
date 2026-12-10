@@ -381,13 +381,15 @@
     .form-card > * { grid-column: 1 !important; }
     .avatar-card { align-items: flex-start; flex-direction: column; }
     .entity-row { grid-template-columns: auto 1fr; }
-    .entity-row > .row-actions, .entity-row > .badge { grid-column: 2; justify-self: start; }
+    /* Any trailing control (row-actions, badge or a bare revoke button) wraps under the text, never under the icon. */
+    .entity-row > :nth-child(n + 3) { grid-column: 2; justify-self: start; }
     .contact-form, .verification-form, .password-form { grid-template-columns: 1fr; }
     .contact-form > *, .verification-form > * { grid-column: 1 !important; }
     .verification-actions .button { flex: 1 1 auto; }
     .bottom-nav .nav-link span { max-width: 3.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .anonymous-landing { gap: 3rem; }
-    .landing-copy h1 { font-size: clamp(2.25rem, 12vw, 3.25rem); }
+    /* 10vw keeps "让你的数字身份，" on one line at 360–430px; 12vw split it into three short lines in Chromium. */
+    .landing-copy h1 { font-size: clamp(2rem, 10vw, 3.25rem); }
     .landing-actions { align-items: stretch; flex-direction: column; }
     .landing-actions .button { width: 100%; }
     .landing-pass { width: min(100%, 17rem); --pass-cell: 5px; }

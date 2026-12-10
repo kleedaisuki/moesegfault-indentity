@@ -74,6 +74,8 @@
     line-height: 1.2;
     text-wrap-style: balance;
   }
+  /* Chinese headings break only at punctuation, never inside a word such as 身份 or 始终; break-word still prevents overflow. */
+  :where(h1, h2, h3):lang(zh) { word-break: keep-all; overflow-wrap: break-word; }
   :where(p, li, dd) { text-wrap-style: pretty; }
   :where(strong, b) { font-weight: var(--moe-font-weight-semibold); }
   :where(code, kbd, samp, pre) { font-family: var(--moe-font-family-mono); font-variant-ligatures: none; }
