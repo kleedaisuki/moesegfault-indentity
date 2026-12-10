@@ -2,6 +2,9 @@
 
 Research date: 2026-09-15
 
+> **Update 2026-12-01:** the frontends now follow moesegfault-style v0.2.0. The v0.1.2 color, radius and type
+> observations in §1.2 are historical; see [visual-system-v0.2-refresh-2026-12-01.md](./visual-system-v0.2-refresh-2026-12-01.md).
+
 ## Scope and evidence discipline
 
 This note answers three concrete questions:

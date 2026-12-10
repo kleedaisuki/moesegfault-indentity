@@ -19,6 +19,7 @@ import { hasUnsavedChanges, trackFormDraft } from "./draft";
 import { isValidNewPassword } from "./password-policy";
 import { readProfileInput } from "./profile-input";
 import { createProfileOperations, type ProfileOperations } from "./profile-operations";
+import type { GlyphName } from "@moesegfault/frontend-shared";
 
 /** 头像准备函数，允许 UI 测试替换浏览器 Canvas。Avatar preparer replaceable by UI tests without browser Canvas. */
 export type AvatarPreparer = (input: Blob) => Promise<ProcessedAvatar>;
@@ -44,13 +45,13 @@ export async function renderPage(route: Route, main: HTMLElement, context: PageC
 function renderOverview(main: HTMLElement, c: PageContext): void {
   replace(main,
     heading(c.t("overview")),
-    el("section", { className: "hero-card moe-glass" },
+    el("section", { className: "hero-card pass" },
       el("div", { className: "hero-avatar-wrap" }, avatar(c.account), el("span", { className: "sparkle" }, icon("sparkle"))),
       el("div", {}, el("p", { className: "eyebrow" }, `@${username(c.account)}`), el("h2", { attrs: { dir: "auto" } }, c.account.profile.display_name), c.account.profile.bio ? el("p", { className: "muted", attrs: { dir: "auto" } }, c.account.profile.bio) : null),
       el("a", { className: "button primary", attrs: { href: "/profile" }, dataset: { route: "/profile" } }, icon("user"), c.t("editProfile")),
     ),
     el("div", { className: "quick-grid" },
-      quick("shield", c.t("security"), "/security"), quick("devices", c.t("sessions"), "/sessions"), quick("apps", c.t("apps"), "/apps"), quick("apps", c.t("subscriptions"), "/subscriptions"),
+      quick("shield", c.t("security"), "/security"), quick("devices", c.t("sessions"), "/sessions"), quick("apps", c.t("apps"), "/apps"), quick("mail", c.t("subscriptions"), "/subscriptions"),
     ),
   );
 }
@@ -422,7 +423,7 @@ async function renderApps(main: HTMLElement, c: PageContext): Promise<void> {
 /** 页面标题。Page heading. */
 function heading(title: string, status?: string): HTMLElement { return el("header", { className: "page-heading" }, el("h1", {}, title), status ? el("p", { className: "lede" }, status) : null); }
 /** 快捷入口。Quick entry. */
-function quick(iconName: string, title: string, href: Route): HTMLElement { return el("a", { className: "quick-card moe-glass", attrs: { href }, dataset: { route: href } }, icon(iconName), el("h2", {}, title), icon("chevron")); }
+function quick(iconName: GlyphName, title: string, href: Route): HTMLElement { return el("a", { className: "quick-card moe-glass", attrs: { href }, dataset: { route: href } }, icon(iconName), el("h2", {}, title), icon("chevron")); }
 /** 用户头像，缺省使用品牌而非远程占位服务。User avatar with a local brand fallback. */
 function avatar(account: Account): HTMLImageElement { return el("img", { className: "avatar", attrs: { src: account.profile.avatar_url || "/icons/logo.svg", alt: account.profile.display_name } }); }
 /** 普通输入字段。Ordinary input field. */
@@ -516,7 +517,7 @@ export function mutationErrorPresentation(error: unknown, t: (key: MessageKey) =
   return { message: errorText(error, t("unexpectedError"), t("networkUnavailable")) };
 }
 /** 安全卡片。Security card. */
-function securityCard(iconName: string, title: string, value: string, child: HTMLElement): HTMLElement { return el("article", { className: "card security-card moe-glass" }, icon(iconName), el("div", {}, el("h2", {}, title), el("strong", { className: "security-value" }, value)), child); }
+function securityCard(iconName: GlyphName, title: string, value: string, child: HTMLElement): HTMLElement { return el("article", { className: "card security-card moe-glass" }, icon(iconName), el("div", {}, el("h2", {}, title), el("strong", { className: "security-value" }, value)), child); }
 
 /** Passkey 行提供本地管理动作；只有登记 ceremony 回到 Login。Passkey rows manage metadata locally; only enrollment returns to Login. */
 function passkeyRow(credential: Credential, c: PageContext): HTMLElement {

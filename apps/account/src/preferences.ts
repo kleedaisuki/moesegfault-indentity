@@ -32,6 +32,8 @@ export async function changeLocalePreference(select: Pick<HTMLSelectElement, "va
 export function applyTheme(theme: Theme, root: HTMLElement, media: Pick<MediaQueryList, "matches">): void {
   root.dataset.themePreference = theme;
   root.dataset.theme = theme === "system" ? (media.matches ? "dark" : "light") : theme;
+  // moesegfault-style tokens read data-moe-theme; data-theme stays the subscription viewer contract.
+  root.dataset.moeTheme = root.dataset.theme;
 }
 
 /** 检测常见应用内浏览器，只用于提供兼容提示而不阻断功能。Detects common in-app browsers only to show guidance, never to block features. */

@@ -1,7 +1,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { correlationId, escapeHtml, json, problem, providerError, secure } from "@moesegfault/service-platform";
+import { correlationId, escapeHtml, json, platformPage, problem, providerError, secure } from "@moesegfault/service-platform";
 import { messageSchema, type NotificationsEnv } from "./message";
 import { deliver, drain, enqueue, IdempotencyConflict, InvalidExpiry } from "./outbox";
 
@@ -70,9 +70,10 @@ export async function publicFetch(request: Request, env: NotificationsEnv): Prom
   return secure(new Response(landing.replace("{{ACCOUNT_ORIGIN}}", () => escapeHtml(env.ACCOUNT_ORIGIN)), { headers: { "content-type": "text/html; charset=utf-8" } }));
 }
 
-const landing = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>moeSegFault · Notifications</title><style>
-:root{font-family:system-ui,sans-serif;color:#26110b;background:#fffaf2;color-scheme:light}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;align-content:center;padding:clamp(24px,8vw,96px);background:radial-gradient(circle at 85% 10%,#ffdbad,transparent 50%)}main{max-width:720px}header{font-weight:800;font-size:20px}header span{color:#bd4525}h1{font:clamp(48px,12vw,96px)/1.05 Georgia,serif;letter-spacing:-.05em;margin:56px 0 32px}a{display:inline-block;padding:14px 24px;border-radius:12px;background:#ad3f23;color:#fff;text-decoration:none;font-weight:700}a:focus-visible{outline:3px solid #26110b;outline-offset:4px}footer{margin-top:64px;color:#805648;font-size:13px}@media(prefers-color-scheme:dark){:root{color:#fffaf2;background:#19100e}body{background:radial-gradient(circle at 85% 10%,#4a2d1c,transparent 50%)}footer{color:#d9b8a6}}
-</style></head><body><main><header><span>✦</span> moeSegFault</header><h1>Stay<br>in the loop.</h1><a href="{{ACCOUNT_ORIGIN}}">Your account ↗</a><footer>Notifications</footer></main></body></html>`;
+const landing = platformPage({
+  title: "Notifications", locale: "en", service: "notifications",
+  content: `<h1>Stay in the loop.</h1><a class="link" href="{{ACCOUNT_ORIGIN}}">Your account ↗</a>`,
+});
 
 export default {
   fetch: publicFetch,

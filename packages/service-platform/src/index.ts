@@ -93,3 +93,4 @@ export function providerError(error: unknown): {code: string; message: string} {
   return {code, message: message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[recipient]")
     .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]").replace(/\b\d{6,10}\b/g, "[code]").slice(0, 320)};
 }
+export { platformPage } from "./page";

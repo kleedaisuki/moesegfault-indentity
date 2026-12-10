@@ -32,7 +32,7 @@ export async function renderDeviceAuthorization(main: HTMLElement, api: Identity
   const project = (): void => {
     if (signal.aborted) return;
     lifecycle.present(project);
-    const heading = pageHeading("DEVICE_AUTHORIZATION", t("deviceTitle"), t("deviceIntro"));
+    const heading = pageHeading(t("deviceTitle"));
     if (stage === "approved" || stage === "denied") {
       replace(main, heading, statePanel(stage === "approved" ? "success" : "info", t(stage === "approved" ? "deviceApproved" : "deviceDenied"), t("deviceReturn")));
       return;
@@ -56,7 +56,7 @@ export async function renderDeviceAuthorization(main: HTMLElement, api: Identity
         el("dt", {}, t("deviceCode")), el("dd", {}, el("code", { className: "device-code" }, request.user_code)),
         el("dt", {}, t("deviceScope")), el("dd", {}, request.scope),
         el("dt", {}, t("deviceExpires")), el("dd", {}, new Intl.DateTimeFormat(lifecycle.locale, { timeStyle: "short" }).format(expiresAt)));
-      replace(main, heading, el("section", { className: "moe-glass auth-card" },
+      replace(main, heading, el("section", { className: "pass auth-card" },
         el("h2", {}, t("deviceReview")), details, el("p", { className: "hint hint--warning" }, t("deviceWarning")),
         expired && statePanel("info", t("deviceExpired"), t("deviceRestart")),
         el("div", { className: "button-pair" }, approve, deny),
@@ -69,7 +69,7 @@ export async function renderDeviceAuthorization(main: HTMLElement, api: Identity
     control.autocapitalize = "characters";
     control.spellcheck = false;
     control.addEventListener("input", () => { code = control.value; });
-    const form = el("form", { className: "moe-glass auth-card auth-form" }, input,
+    const form = el("form", { className: "pass auth-card auth-form" }, input,
       el("button", { className: "button button--primary button--wide", attrs: { type: "submit", disabled: busy } }, t(busy ? "deviceLoading" : "deviceContinue")), showFailure());
     form.addEventListener("submit", event => { event.preventDefault(); void lookup(); });
     replace(main, heading, form);

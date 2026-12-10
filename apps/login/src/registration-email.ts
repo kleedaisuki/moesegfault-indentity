@@ -47,7 +47,7 @@ export function createRegistrationEmailVerifier(api: IdentityApiClient, signal: 
   const status = el("div", { className: "inline-state", attrs: { "aria-live": "polite" } });
   const element = el("section", { className: "registration-email", attrs: { "aria-label": t("email") } },
     el("div", { className: "registration-email__address" }, emailField, el("div", { className: "button-pair" }, send, change)),
-    el("p", { className: "hint" }, t("signupEmailIntro")), codePanel, status);
+    codePanel, status);
   let transaction: Awaited<ReturnType<IdentityApiClient["startRegistrationEmail"]>> | undefined;
   let proof: VerifiedRegistrationEmail | undefined;
   let destination = "";
@@ -167,7 +167,6 @@ export function createRegistrationEmailVerifier(api: IdentityApiClient, signal: 
       emailField.querySelector(".field__label")!.textContent = t("email");
       codeField.querySelector(".field__label")!.textContent = t("verificationCode");
       change.textContent = t("changeSignupEmail");
-      element.querySelector(".hint")!.textContent = t("signupEmailIntro");
       if (proof && Date.parse(proof.expiresAt) <= Date.now()) {
         proof = undefined; transaction = undefined;
         showStatus("info", "verifyEmailTitle", () => t("signupProofExpired"));

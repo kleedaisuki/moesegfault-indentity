@@ -1,0 +1,251 @@
+/*
+ * Shared foundation for moeSegFault Identity frontends (login, account).
+ * Tokens and fonts are vendored byte-for-byte from moesegfault-style v0.2.0; see ./README.md.
+ * Rules here follow the upstream v0.2 contract: roles only, hairline first, radii 3/6/8/12,
+ * geometry moves only through the --moe-spring / --moe-bounce / --moe-exit pairs.
+ */
+@import "./tokens.css";
+@import "./fonts.css";
+
+@layer moe.reset {
+  *, *::before, *::after { box-sizing: border-box; }
+  html { min-width: 320px; text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; }
+  button, input, select, textarea { font: inherit; }
+  button { cursor: pointer; }
+  img, svg { display: block; max-width: 100%; }
+  :where(h1, h2, h3, p, dl, dd, figure) { margin-block: 0; }
+}
+
+@layer moe.foundation {
+  /* Copied from upstream foundation.css: reduced motion is data, so components carry no media queries. */
+  :root { --moe-spring: 0s linear; --moe-bounce: 0s linear; --moe-exit: 0s linear; --moe-press: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    :root {
+      --moe-spring: var(--moe-motion-spring) var(--moe-motion-ease-spring);
+      --moe-bounce: var(--moe-motion-bounce) var(--moe-motion-ease-bounce);
+      --moe-exit: var(--moe-motion-base) var(--moe-motion-ease-standard);
+      --moe-press: .965;
+    }
+  }
+  :root {
+    accent-color: var(--moe-action);
+    --moe-action-hover: color-mix(in srgb, var(--moe-action) 86%, var(--moe-heading));
+    --moe-hover: color-mix(in srgb, var(--moe-heading) 6%, transparent);
+    --moe-pressed: color-mix(in srgb, var(--moe-heading) 11%, transparent);
+    --moe-ring: 0 0 0 3px color-mix(in srgb, var(--moe-accent) 26%, transparent);
+    --moe-field-height: var(--moe-control-lg);
+  }
+  /* A background image cannot read currentColor, so the chevron follows the theme by hand. */
+  :root { --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23795a4d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); }
+  :root[data-moe-theme="dark"] { --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23c3a698' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); }
+  @media (prefers-color-scheme: dark) { :root:is(:not([data-moe-theme]), [data-moe-theme="auto"]) { --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23c3a698' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); } }
+  @media (pointer: coarse) { :root { --moe-control-sm: 36px; --moe-control-md: 44px; --moe-control-lg: 48px; } }
+
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    color: var(--moe-text);
+    background: var(--moe-background);
+    font: var(--moe-font-size-md)/1.65 var(--moe-font-family-sans);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Graph paper fading out under the header: the platform's blueprint ground, kept off the content. */
+  body::before {
+    position: fixed;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: 26rem;
+    background-image:
+      linear-gradient(var(--moe-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--moe-line) 1px, transparent 1px);
+    background-position: -1px -1px;
+    background-size: 32px 32px;
+    content: "";
+    mask-image: linear-gradient(#000, transparent);
+    pointer-events: none;
+  }
+  :where(h1, h2, h3) {
+    color: var(--moe-heading);
+    font-family: var(--moe-font-family-display);
+    font-weight: var(--moe-font-weight-semibold);
+    letter-spacing: -.02em;
+    line-height: 1.2;
+    text-wrap-style: balance;
+  }
+  /* Chinese headings break only at punctuation, never inside a word such as 身份 or 始终; break-word still prevents overflow. */
+  :where(h1, h2, h3):lang(zh) { word-break: keep-all; overflow-wrap: break-word; }
+  :where(p, li, dd) { text-wrap-style: pretty; }
+  :where(strong, b) { font-weight: var(--moe-font-weight-semibold); }
+  :where(code, kbd, samp, pre) { font-family: var(--moe-font-family-mono); font-variant-ligatures: none; }
+  :where(a) {
+    color: var(--moe-accent-strong);
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: .22em;
+    transition: text-decoration-color var(--moe-motion-base) var(--moe-motion-ease-standard);
+  }
+  :where(a:hover) { text-decoration-color: currentColor; }
+  :where(:focus-visible) { outline: 2px solid var(--moe-focus); outline-offset: 2px; animation: moe-focus var(--moe-spring); }
+  ::selection { color: var(--moe-on-highlight); background: var(--moe-highlight); }
+
+  .icon { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .skip-link {
+    position: fixed; z-index: 50; top: .5rem; left: .5rem;
+    padding: .5rem .875rem; border-radius: var(--moe-radius-sm);
+    color: var(--moe-on-action); background: var(--moe-action);
+    font-size: var(--moe-font-size-sm); text-decoration: none;
+    translate: 0 -200%; transition: translate var(--moe-spring);
+  }
+  .skip-link:focus { translate: 0; }
+  .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* Text-like controls. Checkboxes, radios and file inputs keep their native box. */
+  :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea) {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--moe-field-height);
+    padding: .375rem .75rem;
+    border: 1px solid var(--moe-line-strong);
+    border-radius: var(--moe-radius-sm);
+    color: var(--moe-heading);
+    background: var(--moe-surface-strong);
+    font-size: var(--moe-font-size-md);
+    line-height: 1.5;
+    transition: border-color var(--moe-motion-fast) var(--moe-motion-ease-standard), box-shadow var(--moe-motion-fast) var(--moe-motion-ease-standard);
+  }
+  :where(input, select, textarea)::placeholder { color: color-mix(in srgb, var(--moe-text-soft) 82%, transparent); opacity: 1; }
+  :where(input, select, textarea):hover:not(:disabled, :focus-visible) { border-color: color-mix(in srgb, var(--moe-heading) 38%, transparent); }
+  :where(input, select, textarea):focus-visible { border-color: var(--moe-accent); outline: 2px solid transparent; box-shadow: var(--moe-ring); animation: none; }
+  :where(input, select, textarea)[aria-invalid="true"] {
+    --moe-ring: 0 0 0 3px color-mix(in srgb, var(--moe-danger) 24%, transparent);
+    border-color: var(--moe-danger);
+  }
+  :where(input, select, textarea):disabled { opacity: .55; cursor: not-allowed; }
+  :where(input[readonly]) { color: var(--moe-text-soft); background: var(--moe-surface-sunken); }
+  :where(textarea) { min-height: 6rem; padding-block: .5rem; resize: vertical; }
+  :where(select) {
+    padding-inline-end: 2rem;
+    appearance: none;
+    cursor: pointer;
+    background: var(--moe-surface-strong) var(--select-chevron) no-repeat right .625rem center / .875rem;
+  }
+
+  /*
+   * Buttons. Both class dialects (login BEM, account flags) share one rule, as upstream joins
+   * .moe-button--x and [data-variant] with :is(). Crimson marks the next step and nothing else.
+   */
+  .button {
+    --button-bg: var(--moe-surface-strong);
+    --button-bg-hover: var(--moe-surface-muted);
+    --button-fg: var(--moe-heading);
+    --button-line: var(--moe-line-strong);
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    min-height: var(--moe-control-lg);
+    align-items: center;
+    justify-content: center;
+    gap: var(--moe-space-2);
+    padding: .5rem 1rem;
+    border: 1px solid var(--button-line);
+    border-radius: var(--moe-radius-sm);
+    color: var(--button-fg);
+    background: var(--button-bg);
+    font-size: var(--moe-font-size-sm);
+    font-weight: var(--moe-font-weight-medium);
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none;
+    white-space: normal;
+    user-select: none;
+    transition:
+      background-color var(--moe-motion-fast) var(--moe-motion-ease-standard),
+      border-color var(--moe-motion-fast) var(--moe-motion-ease-standard),
+      color var(--moe-motion-fast) var(--moe-motion-ease-standard),
+      scale var(--moe-bounce);
+  }
+  .button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--button-bg-hover); }
+  .button:active:not(:disabled, [aria-disabled="true"]) { scale: var(--moe-press); transition-duration: 60ms; }
+  .button:disabled, .button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+  .button[aria-busy="true"] { cursor: progress; }
+  .button:is(.button--primary, .primary) {
+    --button-bg: var(--moe-action); --button-bg-hover: var(--moe-action-hover);
+    --button-fg: var(--moe-on-action); --button-line: transparent;
+  }
+  .button:is(.button--secondary, .quiet) { --button-bg: var(--moe-surface-strong); }
+  .button:is(.button--github, .contrast) {
+    --button-bg: var(--moe-heading); --button-bg-hover: color-mix(in srgb, var(--moe-heading) 86%, var(--moe-background));
+    --button-fg: var(--moe-background); --button-line: transparent;
+  }
+  /* Outlined on purpose: the action role is already red, so a filled danger button would read as primary. */
+  .button:is(.button--danger, .danger) {
+    --button-bg: color-mix(in srgb, var(--moe-danger) 8%, var(--moe-surface-strong));
+    --button-bg-hover: color-mix(in srgb, var(--moe-danger) 16%, var(--moe-surface-strong));
+    --button-fg: color-mix(in srgb, var(--moe-danger) 86%, var(--moe-heading));
+    --button-line: color-mix(in srgb, var(--moe-danger) 48%, transparent);
+  }
+  .button--wide { width: 100%; }
+  .button .icon { transition: translate var(--moe-spring); }
+  .button:hover .icon--arrow { translate: .2em; }
+
+  /*
+   * Pass: Identity's own motif. A crimson stub carries the pixel clover over a field of embers,
+   * a perforation tears it from the body, and two punched notches make it a ticket. The stub is
+   * decoration only, so it holds no text. At rest it is still; in use, the embers drift.
+   * One art cell is --pass-cell device-independent pixels, so the pixel art stays crisp.
+   */
+  .pass {
+    --pass-cell: 3px;
+    --pass-stub: calc(17 * var(--pass-cell));
+    --pass-notch: 7px;
+    --pass-pad: clamp(1.25rem, 4vw, 2rem);
+    position: relative;
+    padding: calc(var(--pass-stub) + var(--pass-pad)) var(--pass-pad) var(--pass-pad);
+    border: 1px solid var(--moe-line);
+    border-radius: var(--moe-radius-lg);
+    color: var(--moe-text);
+    background: var(--moe-surface-strong);
+    mask:
+      radial-gradient(circle at 0 var(--pass-stub), #0000 var(--pass-notch), #000 calc(var(--pass-notch) + .5px)) left / 51% 100% no-repeat,
+      radial-gradient(circle at 100% var(--pass-stub), #0000 var(--pass-notch), #000 calc(var(--pass-notch) + .5px)) right / 51% 100% no-repeat;
+  }
+  .pass::before {
+    position: absolute;
+    inset: -1px -1px auto;
+    height: calc(var(--pass-stub) + 1px);
+    border-radius: var(--moe-radius-lg) var(--moe-radius-lg) 0 0;
+    background:
+      url("./clover.svg") right calc(3 * var(--pass-cell)) top 1px / auto var(--pass-stub) no-repeat,
+      url("./embers.svg") 0 1px / calc(16 * var(--pass-cell)) var(--pass-stub) repeat-x,
+      var(--moe-brand);
+    content: "";
+    transition: background-position var(--moe-spring);
+  }
+  .pass::after {
+    position: absolute;
+    inset: var(--pass-stub) calc(var(--pass-notch) + 6px) auto;
+    border-top: 2px dotted color-mix(in srgb, var(--moe-brand) 38%, var(--moe-line));
+    content: "";
+  }
+  .pass:focus-within::before {
+    background-position: right calc(3 * var(--pass-cell)) top 1px, calc(-8 * var(--pass-cell)) 1px, 0 0;
+  }
+
+  @keyframes moe-focus { from { outline-color: transparent; outline-offset: 8px; } }
+  @keyframes moe-spin { to { rotate: 1turn; } }
+  @keyframes moe-rise { from { opacity: 0; translate: 0 .375rem; } }
+}
+
+@layer moe.utilities {
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+  @media (forced-colors: active) {
+    .pass { mask: none; border-color: CanvasText; }
+    .pass::before { forced-color-adjust: none; }
+    .button { border-color: ButtonText; }
+  }
+}
