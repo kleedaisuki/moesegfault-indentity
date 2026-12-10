@@ -182,7 +182,7 @@ function installPreferenceControls(): void {
       target.replaceChildren(language, themeButton, el("span", { className: "inline-message locale-feedback" }), readLatest);
     }
     language.value = locale; language.disabled = localeRequestSaving; language.setAttribute("aria-label", t("language"));
-    themeButton.title = t("appearance"); themeButton.setAttribute("aria-label", t("appearance")); themeButton.replaceChildren(icon(theme === "dark" ? "moon" : "palette"));
+    themeButton.title = t("appearance"); themeButton.setAttribute("aria-label", t("appearance")); themeButton.replaceChildren(icon(theme === "dark" ? "moon" : theme === "light" ? "sun" : "palette"));
     const feedback = target.querySelector<HTMLElement>(".locale-feedback")!;
     feedback.hidden = !localeFeedback; feedback.setAttribute("role", localeFeedback === "localeChangeBusy" ? "status" : "alert"); feedback.textContent = localeFeedback ? t(localeFeedback) : "";
     const readLatest = target.querySelector<HTMLButtonElement>(".locale-read-latest")!;

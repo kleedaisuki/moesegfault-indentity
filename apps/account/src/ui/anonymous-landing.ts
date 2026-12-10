@@ -1,12 +1,13 @@
 import type { MessageKey } from "../i18n";
 import { el, icon } from "./dom";
+import type { GlyphName } from "@moesegfault/frontend-shared";
 
 type Translate = (key: MessageKey) => string;
 
 /** 匿名页的已验证导航目标。Validated navigation targets for the anonymous landing page. */
 export interface AnonymousLandingLinks { signInHref: string; registerHref: string; }
 
-const features: ReadonlyArray<[MessageKey, string]> = [
+const features: ReadonlyArray<[MessageKey, GlyphName]> = [
   ["landingProfileTitle", "user"],
   ["landingSecurityTitle", "shield"],
   ["landingControlTitle", "apps"],
@@ -42,11 +43,13 @@ export function createAnonymousLanding(t: Translate, links: AnonymousLandingLink
           el("a", { className: "button quiet landing-register", attrs: { href: links.registerHref } }, t("landingCreateAccount")),
         ),
       ),
-      el("div", { className: "landing-orbit moe-glass", attrs: { "aria-hidden": "true" } },
-        el("span", { className: "landing-orbit-logo" }, el("img", { attrs: { src: "/icons/logo.svg", alt: "" } })),
-        el("span", { className: "landing-orbit-item orbit-profile" }, icon("user")),
-        el("span", { className: "landing-orbit-item orbit-security" }, icon("shield")),
-        el("span", { className: "landing-orbit-item orbit-apps" }, icon("apps")),
+      // A blank pass: the layout of an identity card, drawn without words.
+      el("div", { className: "landing-art", attrs: { "aria-hidden": "true" } },
+        el("div", { className: "landing-pass pass" },
+          el("img", { className: "landing-pass-photo", attrs: { src: "/icons/logo.svg", alt: "" } }),
+          el("span", { className: "landing-pass-line" }), el("span", { className: "landing-pass-line short" }),
+          el("span", { className: "landing-pass-chips" }, ...features.map(([, iconName]) => el("span", {}, icon(iconName)))),
+        ),
       ),
     ),
     featureList,

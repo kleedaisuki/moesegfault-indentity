@@ -22,7 +22,7 @@ const copy = {
   },
 } as const;
 
-const paragraphStyle = "margin:0 0 24px;line-height:1.75;font-size:16px;color:#523b31;overflow-wrap:anywhere";
+const paragraphStyle = "margin:0 0 24px;line-height:1.75;font-size:16px;color:#4b312a;overflow-wrap:anywhere";
 
 function expiryText(message: NotificationMessage): string {
   const words = copy[message.locale];
@@ -41,23 +41,23 @@ export function renderEmail(message: NotificationMessage, messageId: string): Em
   const expiry = expiryText(message);
   const code = message.template === "verification" ? message.code : undefined;
   const codeBlock = code
-    ? `<div style="margin:8px 0 24px;padding:24px 12px;border:1px solid #e4c7b5;border-radius:12px;background:#fff4e8;text-align:center;font:700 30px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.16em;color:#a53b20">${escapeHtml(code)}</div>`
+    ? `<div style="margin:8px 0 24px;padding:24px 12px;border:1px solid #eadacb;border-radius:6px;background:#fdf7ec;text-align:center;font:600 30px/1.4 'Geist Mono',ui-monospace,Consolas,monospace;letter-spacing:.16em;color:#bf2029">${escapeHtml(code)}</div>`
     : "";
   const action = message.action;
   const button = action
-    ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 24px"><tr><td bgcolor="#ad3f23" style="border-radius:10px"><a href="${escapeHtml(action.url)}" style="display:inline-block;padding:14px 24px;color:#ffffff;font-weight:700;text-decoration:none;line-height:1.4">${escapeHtml(action.label || words.action)}</a></td></tr></table>`
+    ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 24px"><tr><td bgcolor="#bf2029" style="border-radius:6px"><a href="${escapeHtml(action.url)}" style="display:inline-block;padding:14px 24px;color:#ffffff;font-weight:700;text-decoration:none;line-height:1.4">${escapeHtml(action.label || words.action)}</a></td></tr></table>`
     : "";
   const warning = code ? words.warning : "";
   const html = `<!doctype html><html lang="${escapeHtml(message.locale)}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:0;background:#fffaf2;color:#26110b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans SC','Microsoft YaHei',sans-serif">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fffaf2"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="560" cellspacing="0" cellpadding="0" style="width:100%;max-width:560px"><tr><td style="padding:0 8px 24px;font-size:19px;font-weight:800;color:#26110b"><span style="color:#bd4525">✦</span>&nbsp; moeSegFault</td></tr>
-<tr><td style="padding:32px 24px;border:1px solid #e4c7b5;border-top:4px solid #ed8057;border-radius:16px;background:#fffdf8">
-<h1 style="margin:0 0 20px;font-family:Georgia,'Noto Serif SC',serif;font-size:28px;line-height:1.3;color:#26110b;overflow-wrap:anywhere">${escapeHtml(title)}</h1>
+<body style="margin:0;padding:0;background:#fffdf9;color:#221315;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans SC','Microsoft YaHei',sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fffdf9"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="560" cellspacing="0" cellpadding="0" style="width:100%;max-width:560px"><tr><td style="padding:0 8px 24px;font-size:19px;font-weight:800;color:#221315"><span style="color:#bf2029">✦</span>&nbsp; moeSegFault</td></tr>
+<tr><td style="padding:32px 24px;border:1px solid #eadacb;border-top:6px solid #bf2029;border-radius:12px;background:#ffffff">
+<h1 style="margin:0 0 20px;font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.3;color:#221315;overflow-wrap:anywhere">${escapeHtml(title)}</h1>
 ${body ? `<p style="${paragraphStyle}">${escapeHtml(body).replace(/\n/g, "<br>")}</p>` : ""}${codeBlock}${button}
-${expiry ? `<p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#755446">${escapeHtml(expiry)}</p>` : ""}
-${warning ? `<p style="margin:0;font-size:13px;line-height:1.7;color:#755446">${escapeHtml(warning)}</p>` : ""}
-</td></tr><tr><td style="padding:24px 8px;font-size:12px;line-height:1.8;color:#755446">${escapeHtml(words.footer)}<br>moeSegFault · ${escapeHtml(message.sender)}@moesegfault.dev</td></tr></table>
+${expiry ? `<p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#795a4d">${escapeHtml(expiry)}</p>` : ""}
+${warning ? `<p style="margin:0;font-size:13px;line-height:1.7;color:#795a4d">${escapeHtml(warning)}</p>` : ""}
+</td></tr><tr><td style="padding:24px 8px;font-size:12px;line-height:1.8;color:#795a4d">${escapeHtml(words.footer)}<br>moeSegFault · ${escapeHtml(message.sender)}@moesegfault.dev</td></tr></table>
 </td></tr></table></body></html>`;
   const text = ["moeSegFault", title, body, code, expiry, warning, action ? `${action.label}: ${action.url}` : "", `${message.sender}@moesegfault.dev`]
     .filter(Boolean).join("\n\n");

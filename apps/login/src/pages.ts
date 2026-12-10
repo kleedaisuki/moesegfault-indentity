@@ -9,7 +9,7 @@ import { createPasskey, getPasskey, isWebAuthnAvailable } from "./webauthn/cerem
 import type { Locale, MessageKey } from "./i18n";
 import { translate } from "./i18n";
 import { el, errorMessage, field, replace, setButtonBusy, statePanel } from "./ui/dom";
-import { icon, iconLabel } from "./ui/icons";
+import { iconLabel } from "./ui/icons";
 import { pageHeading } from "./ui/shell";
 import { InlineStepUpCoordinator } from "./step-up";
 import { authRouteHref, deviceContinuation, resolveAccountReturnUri, validateAccountReturnUri } from "./environment";
@@ -158,12 +158,11 @@ function renderLogin(main: HTMLElement, api: IdentityApiClient, signal: AbortSig
     }
   });
 
-  replace(main, pageHeading("IDENTITY_GATEWAY", t("welcome"), t("welcomeIntro")),
-    el("section", { className: "moe-glass auth-card", attrs: { "aria-labelledby": "login-options" } },
-      el("div", { className: "card-sparkle", attrs: { "aria-hidden": "true" } }, icon("star")),
+  replace(main, pageHeading(t("welcome")),
+    el("section", { className: "pass auth-card", attrs: { "aria-labelledby": "login-options" } },
       el("h2", { className: "visually-hidden", attrs: { id: "login-options" } }, t("login")), form, divider(t("divider")), passkey, cancelPasskey,
       !isWebAuthnAvailable() && el("p", { className: "hint hint--warning" }, t("passkeyUnavailable")), message),
-    el("p", { className: "switcher" }, t("noAccount"), " ", el("a", { attrs: { href: authRouteHref("/register", location) } }, t("create"))), accountCenterNote(t));
+    el("p", { className: "switcher" }, t("noAccount"), " ", el("a", { attrs: { href: authRouteHref("/register", location) } }, t("create"))));
 }
 
 /** 呈现包含社区资料、密码与可选 Passkey 的注册页。Renders registration with community profile, password, and optional passkey. */
@@ -185,7 +184,7 @@ function renderRegister(main: HTMLElement, api: IdentityApiClient, signal: Abort
   avatarPicker.relocalize(avatarCopy);
   const callingCode = el("select", { attrs: { name: "calling_code", "aria-label": t("countryCode") } },
     ...[["+86", "🇨🇳 +86"], ["+81", "🇯🇵 +81"], ["+1", "🇺🇸/🇨🇦 +1"], ["+44", "🇬🇧 +44"], ["+65", "🇸🇬 +65"], ["+852", "🇭🇰 +852"]].map(([value, label]) => el("option", { attrs: { value } }, label)));
-  const form = el("form", { className: "moe-glass auth-card register-form" },
+  const form = el("form", { className: "pass auth-card register-form" },
     el("div", { className: "field-grid" }, field(t("displayName"), "display_name", { required: true, autocomplete: "name", placeholder: "Klee ✦", icon: "user" }), field(t("username"), "username", { required: true, autocomplete: "username", placeholder: "klee", icon: "user", pattern: "[a-zA-Z0-9_]{3,32}" })),
     emailVerifier.element,
     avatarPicker, el("p", { className: "hint" }, t("addAvatar")),
@@ -193,7 +192,7 @@ function renderRegister(main: HTMLElement, api: IdentityApiClient, signal: Abort
     field(t("interestsLabel"), "interests", { placeholder: "ACG, Linux, VOCALOID", icon: "star" }),
     el("div", { className: "field" }, el("label", { className: "field__label", attrs: { for: "signup-mobile" } }, t("mobile")), el("span", { className: "phone-field" }, callingCode, el("input", { attrs: { id: "signup-mobile", name: "mobile", type: "tel", autocomplete: "tel-national", inputmode: "tel", placeholder: "138 0000 0000", "aria-describedby": "signup-phone-hint" } }))), el("p", { className: "hint", attrs: { id: "signup-phone-hint" } }, t("phoneHint")),
     el("div", { className: "field-grid" }, field(t("password"), "password", { autocomplete: "new-password", type: "password", minlength: "15", icon: "lock" }), field(t("passwordAgain"), "password_confirm", { autocomplete: "new-password", type: "password", minlength: "15", icon: "lock" })), el("p", { className: "hint" }, t("passwordHint")),
-    el("fieldset", { className: "method-picker" }, el("legend", {}, t("methodTitle")), el("p", { className: "hint" }, t("passkeyOptional")), el("div", { className: "button-pair" }, passwordButton, passkeyButton)), message, el("p", { className: "terms" }, t("terms")));
+    el("fieldset", { className: "method-picker" }, el("legend", {}, t("methodTitle")), el("div", { className: "button-pair" }, passwordButton, passkeyButton)), message, el("p", { className: "terms" }, t("terms")));
   restoreDraft(form, retained?.draft);
   const mobileField = form.querySelector<HTMLInputElement>('[name="mobile"]')!;
   mobileField.addEventListener("input", () => mobileField.removeAttribute("aria-invalid"));
@@ -301,13 +300,13 @@ function renderRegister(main: HTMLElement, api: IdentityApiClient, signal: Abort
       release();
     }
   });
-  replace(main, pageHeading("CREATE_PRINCIPAL", t("newTitle"), t("newIntro")), form, el("p", { className: "switcher" }, t("haveAccount"), " ", el("a", { attrs: { href: authRouteHref("/login", location) } }, t("login"))));
+  replace(main, pageHeading(t("newTitle")), form, el("p", { className: "switcher" }, t("haveAccount"), " ", el("a", { attrs: { href: authRouteHref("/login", location) } }, t("login"))));
 }
 
 /** 呈现恢复代码加新 Passkey 流程。Renders recovery-code plus new-passkey flow. */
 function renderRecovery(main: HTMLElement, api: IdentityApiClient, signal: AbortSignal, t: (key: MessageKey) => string, lifecycle: PageLifecycle, draft?: { recovery_code: string; authenticator_label: string }): void {
   const message = el("div", { attrs: { "aria-live": "polite" } }); const submit = el("button", { className: "button button--primary button--wide", attrs: { type: "submit" } }, iconLabel("key", t("recover")));
-  const form = el("form", { className: "moe-glass auth-card auth-form" }, field(t("recoveryCode"), "recovery_code", { required: true, autocomplete: "off", placeholder: "msf_rc_…", icon: "lock" }), field(t("newPasskeyLabel"), "authenticator_label", { required: true, placeholder: browserPasskeyLabel(t), icon: "key" }), submit, message);
+  const form = el("form", { className: "pass auth-card auth-form" }, field(t("recoveryCode"), "recovery_code", { required: true, autocomplete: "off", placeholder: "msf_rc_…", icon: "lock" }), field(t("newPasskeyLabel"), "authenticator_label", { required: true, placeholder: browserPasskeyLabel(t), icon: "key" }), submit, message);
   restoreDraft(form, draft);
   lifecycle.present(() => { if (!signal.aborted) renderRecovery(main, api, signal, t, lifecycle, { recovery_code: draftValue(form, "recovery_code"), authenticator_label: draftValue(form, "authenticator_label") }); });
   let recovering = false;
@@ -325,7 +324,7 @@ function renderRecovery(main: HTMLElement, api: IdentityApiClient, signal: Abort
       const result = await api.completeRecovery(started.transaction_id, started.csrf_token, credential, signal);
       if (signal.aborted) return;
       rememberCsrf(result.csrf_token);
-      const show = () => replace(main, pageHeading("RECOVERY_COMPLETE", t("success"), t("signedIn")), recoveryCodePanel(result.recovery_codes, t, deviceContinuation(location)));
+      const show = () => replace(main, pageHeading(t("success")), recoveryCodePanel(result.recovery_codes, t, deviceContinuation(location)));
       lifecycle.present(show); show();
     } catch (error) {
       recovering = false;
@@ -334,7 +333,7 @@ function renderRecovery(main: HTMLElement, api: IdentityApiClient, signal: Abort
       setButtonBusy(submit, false);
     } finally { release(); }
   });
-  replace(main, pageHeading("RECOVERY_LINK", t("recovery"), t("recoveryIntro")), form, el("p", { className: "switcher" }, el("a", { attrs: { href: authRouteHref("/login", location) } }, t("back"))));
+  replace(main, pageHeading(t("recovery")), form, el("p", { className: "switcher" }, el("a", { attrs: { href: authRouteHref("/login", location) } }, t("back"))));
 }
 
 /** 为账号中心执行单一的 Passkey 登记仪式，不承载管理列表。Performs one passkey enrollment ceremony without hosting management UI. */
@@ -354,7 +353,7 @@ async function renderPasskeyEnrollment(main: HTMLElement, api: IdentityApiClient
     field(t("reauthIdentity"), "login", { required: true, autocomplete: "username", icon: "user", value: confirmationIdentity, readonly: Boolean(confirmationIdentity) }),
     field(t("reauthPassword"), "password", { required: true, autocomplete: "current-password", type: "password", icon: "lock" }), passwordSubmit, passwordMessage);
   const fallback = el("details", { className: "password-fallback-wrap" }, el("summary", {}, t("passwordReauthTitle")), el("p", { className: "hint" }, t("passwordReauthIntro")), passwordForm);
-  const form = el("form", { className: "moe-glass auth-card auth-form" }, labelField, submit, message);
+  const form = el("form", { className: "pass auth-card auth-form" }, labelField, submit, message);
   let enrolling = false;
   /** Both entry forms share one session/ceremony owner, including synthetic repeated submit events. */
   const begin = (button: HTMLButtonElement, label: string): boolean => {
@@ -421,7 +420,7 @@ async function renderPasskeyEnrollment(main: HTMLElement, api: IdentityApiClient
     } catch (error) { if (!signal.aborted) replace(passwordMessage, statePanel("error", t("enrollFailed"), managementErrorMessage(error, t))); }
     finally { finish(passwordSubmit); }
   });
-  replace(main, pageHeading("PASSKEY_ENROLLMENT", t("enrollTitle"), t("enrollIntro")), form, fallback, accountReturnLink(t));
+  replace(main, pageHeading(t("enrollTitle")), form, fallback, accountReturnLink(t));
 }
 
 /**
@@ -475,11 +474,11 @@ async function renderRecoveryCodeRotation(main: HTMLElement, api: IdentityApiCli
       }
       const result = await stepUpCoordinator(api, expectedPrincipalId).execute((controls) => api.rotateRecoveryCodes(controls), { signal, onStepUpRequired: () => replace(message, statePanel("info", t("stepUp"), t("waitingPasskey"))) });
       if (signal.aborted) return;
-      replace(main, pageHeading("RECOVERY_CODES", t("success"), t("codesIntro")), recoveryCodePanel(result.recovery_codes, t, undefined, false), accountReturnLink(t));
+      replace(main, pageHeading(t("success")), recoveryCodePanel(result.recovery_codes, t, undefined, false), accountReturnLink(t));
     } catch (error) { if (!signal.aborted) replace(message, statePanel("error", t("recoveryFailed"), managementErrorMessage(error, t))); }
     finally { rotating = false; setButtonBusy(button, false); }
   });
-  replace(main, pageHeading("RECOVERY_ROTATION", t("rotateTitle"), t("rotateIntro")), el("section", { className: "moe-glass auth-card" }, button, message), accountReturnLink(t));
+  replace(main, pageHeading(t("rotateTitle"), t("rotateIntro")), el("section", { className: "pass auth-card" }, button, message), accountReturnLink(t));
 }
 
 /** 创建一次性恢复代码的复制和下载界面。Creates copy and download controls for one-time recovery codes. */
@@ -492,7 +491,7 @@ function recoveryCodePanel(codes: string[], t: (key: MessageKey) => string, next
   const proceed = nextUri
     ? el("button", { className: "button button--primary", attrs: { type: "button" }, on: { click: () => navigateToHttpUrl(nextUri) } }, t(deviceContinuation(location) && nextUri === deviceContinuation(location) ? "deviceContinue" : "continueAccount"))
     : accountLink(t);
-  return el("section", { className: "moe-glass auth-card recovery-codes", attrs: { "aria-labelledby": "recovery-code-title" } }, el("h2", { attrs: { id: "recovery-code-title" } }, t("codesTitle")), el("p", { className: "hint" }, t("codesIntro")), el("ul", {}, ...codes.map((code) => el("li", {}, el("code", {}, code)))), el("div", { className: "button-pair" }, copy, download), showProceed && proceed);
+  return el("section", { className: "pass auth-card recovery-codes", attrs: { "aria-labelledby": "recovery-code-title" } }, el("h2", { attrs: { id: "recovery-code-title" } }, t("codesTitle")), el("p", { className: "hint" }, t("codesIntro")), el("ul", {}, ...codes.map((code) => el("li", {}, el("code", {}, code)))), el("div", { className: "button-pair" }, copy, download), showProceed && proceed);
 }
 
 /** 选择注册创建的主邮箱，不将手机或 username 误作验证目标。Selects the primary registration email without mistaking mobile or username identifiers. */
@@ -558,7 +557,7 @@ export function postAuthenticationDestination(result: Pick<PasswordSessionResult
 function finishRegistration(main: HTMLElement, result: RegistrationResult, t: (key: MessageKey) => string): void {
   rememberCsrf(result.csrf_token);
   const nextUri = result.next_uri ?? deviceContinuation(location);
-  if (result.recovery_codes?.length) { replace(main, pageHeading("ACCOUNT_CREATED", t("success"), t("signedIn")), recoveryCodePanel(result.recovery_codes, t, nextUri)); return; }
+  if (result.recovery_codes?.length) { replace(main, pageHeading(t("success")), recoveryCodePanel(result.recovery_codes, t, nextUri)); return; }
   if (nextUri) { navigateToHttpUrl(nextUri); return; }
   replace(main, statePanel("success", t("success"), t("signedIn"), accountLink(t)));
 }
@@ -567,7 +566,6 @@ function accountReturnLink(t: (key: MessageKey) => string): HTMLAnchorElement {
   return el("a", { className: "button button--secondary", attrs: { href: resolveAccountReturnUri(location) } }, iconLabel("external", t("continueAccount")));
 }
 function accountLink(t: (key: MessageKey) => string): HTMLAnchorElement { return el("a", { className: "button button--primary", attrs: { href: resolveAccountReturnUri(location) } }, iconLabel("external", t("accountLink"))); }
-function accountCenterNote(t: (key: MessageKey) => string): HTMLElement { return el("aside", { className: "account-note" }, icon("external"), el("div", {}, el("a", { attrs: { href: resolveAccountReturnUri(location) } }, t("accountLink")), el("p", {}, t("accountHint")))); }
 function divider(label: string): HTMLElement { return el("div", { className: "divider", attrs: { role: "separator" } }, el("span", {}, label)); }
 function optionalString(data: FormData, name: string): string | undefined { const value = String(data.get(name) ?? "").trim(); return value || undefined; }
 function browserPasskeyLabel(t: (key: MessageKey) => string): string { return /Android|iPhone|iPad/i.test(navigator.userAgent) ? t("mobileDevice") : t("desktopDevice"); }

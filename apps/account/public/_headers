@@ -14,3 +14,8 @@
 /assets/index-*.css
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+# Self-hosted Geist faces are emitted by Vite with content hashes.
+/assets/geist-*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

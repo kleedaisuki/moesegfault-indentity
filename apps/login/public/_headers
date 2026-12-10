@@ -1,6 +1,6 @@
 /*
   Cache-Control: no-store, no-transform
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://identity.moesegfault.dev https://identity-staging.moesegfault.dev; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src https://identity.moesegfault.dev https://identity-staging.moesegfault.dev; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Cross-Origin-Opener-Policy: same-origin
@@ -13,5 +13,10 @@
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/index-*.css
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# Self-hosted Geist faces are emitted by Vite with content hashes.
+/assets/geist-*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable

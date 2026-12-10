@@ -32,11 +32,11 @@ export function createShell(options: ShellOptions): AppShell {
   const links = (["/login", "/register"] as const).map((href) => el("a", { attrs: { href: authRouteHref(href, options.authLocation) }, dataset: { route: href } }, t(href === "/login" ? "login" : "register")));
   const root = el("div", { className: "app-shell" },
     el("header", { className: "site-header" },
-      el("a", { className: "brand", attrs: { href: authRouteHref("/login", options.authLocation), "aria-label": t("brand") } }, el("img", { attrs: { src: "/assets/brand.svg", alt: "", width: "38", height: "38" } }), el("span", {}, "moeSegFault", el("small", {}, "IDENTITY"))),
+      el("a", { className: "brand", attrs: { href: authRouteHref("/login", options.authLocation), "aria-label": t("brand") } }, el("img", { attrs: { src: "/assets/brand.svg", alt: "", width: "28", height: "28" } }), el("span", {}, "moeSegFault"), el("small", {}, "identity")),
       el("nav", { className: "top-nav", attrs: { "aria-label": t("brand") } }, ...links),
-      el("div", { className: "display-tools" }, icon("globe"), language, icon("moon"), theme)),
+      el("div", { className: "display-tools" }, el("span", { className: "tool" }, icon("globe"), language), el("span", { className: "tool" }, icon("moon"), theme))),
     options.inAppBrowser ? inAppNotice(options.inAppBrowser, t) : undefined, main,
-    el("footer", { className: "site-footer" }, el("p", {}, t("privacy")), el("a", { attrs: { href: options.accountOrigin } }, t("accountLink"))));
+    el("footer", { className: "site-footer" }, el("a", { attrs: { href: options.accountOrigin } }, t("accountLink"), icon("external"))));
   return { root, main, setActiveRoute(route) {
     // Size the route's containing block instead of translating an oversized child form.
     main.dataset.route = route;
@@ -48,9 +48,9 @@ export function createShell(options: ShellOptions): AppShell {
   } };
 }
 
-/** 创建页面标题区。Creates a page heading region. */
-export function pageHeading(eyebrow: string, title: string, intro: string): HTMLElement {
-  return el("header", { className: "page-heading" }, el("p", { className: "eyebrow" }, eyebrow), el("h1", {}, title), el("p", { className: "lede" }, intro));
+/** 创建页面标题区；说明只在缺少它会导致误操作时出现。Creates a page heading; an intro appears only when omitting it would cause a mistake. */
+export function pageHeading(title: string, intro?: string): HTMLElement {
+  return el("header", { className: "page-heading" }, el("h1", {}, title), intro && el("p", { className: "lede" }, intro));
 }
 
 function inAppNotice(name: string, t: (key: MessageKey) => string): HTMLElement {

@@ -1,4 +1,4 @@
-import { el } from "@moesegfault/frontend-shared";
+import { el, glyph } from "@moesegfault/frontend-shared";
 
 /** 共享 DOM 原语保持既有模块入口不变。Shared DOM primitives retain this module's existing import path. */
 export { el, replace } from "@moesegfault/frontend-shared";
@@ -29,15 +29,12 @@ export function statePanel(
     className: `state state--${kind}`,
     attrs: { role: kind === "error" ? "alert" : "status", "aria-live": kind === "loading" ? "polite" : "assertive" },
   },
-  el("div", { className: "state__mark", attrs: { "aria-hidden": "true" } }, stateIcon(kind)),
+  el("div", { className: "state__mark", attrs: { "aria-hidden": "true" } }, kind === "loading" ? el("span", { className: "spinner" }) : glyph(stateGlyph[kind])),
   el("div", {}, el("h2", {}, title), el("p", {}, detail), action),
   );
 }
 
-/** 返回状态对应的纯文本图标。Returns the plain-text icon corresponding to a state. */
-function stateIcon(kind: "loading" | "error" | "empty" | "success" | "info"): string {
-  return { loading: "◌", error: "!", empty: "◇", success: "✓", info: "i" }[kind];
-}
+const stateGlyph = { error: "danger", empty: "info", success: "success", info: "info" } as const;
 
 /** 将未知错误转成不泄露请求载荷的文案。Turns an unknown error into text that does not leak request payloads. */
 export function errorMessage(error: unknown): string {

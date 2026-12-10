@@ -24,6 +24,8 @@ export function readPreferences(storage: Pick<Storage, "getItem"> | undefined, b
 export function applyPreferences(preferences: DisplayPreferences, storage?: Pick<Storage, "setItem">): void {
   document.documentElement.lang = preferences.locale;
   document.documentElement.dataset.theme = preferences.theme;
+  // moesegfault-style tokens read data-moe-theme; data-theme stays for existing consumers.
+  document.documentElement.dataset.moeTheme = preferences.theme === "system" ? "auto" : preferences.theme;
   document.documentElement.style.colorScheme = preferences.theme === "system" ? "light dark" : preferences.theme;
   try { storage?.setItem(localeKey, preferences.locale); storage?.setItem(themeKey, preferences.theme); } catch { /* Appearance remains applied in memory. */ }
 }
