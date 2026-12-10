@@ -16,6 +16,7 @@ header{display:flex;align-items:center;gap:.625rem;padding:.875rem 0;color:var(-
 header i{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:linear-gradient(160deg,#e5403b,#9c1823);color:#fffdf9;font:600 15px/1 inherit;font-style:normal}
 main{position:relative;width:min(560px,calc(100% - 2rem));margin:clamp(2rem,7vh,4.5rem) auto 4rem}
 h1{margin:0 0 1rem;color:var(--heading);font-size:clamp(1.75rem,5vw,2.25rem);font-weight:600;line-height:1.2;letter-spacing:-.035em;text-wrap:balance}
+h1:lang(zh){word-break:keep-all;overflow-wrap:break-word}
 p{margin:0;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}
 .pass{--stub:51px;--notch:7px;--pad:clamp(1.25rem,4vw,2rem);position:relative;padding:calc(var(--stub) + var(--pad)) var(--pad) var(--pad);border:1px solid var(--line);border-radius:12px;background:var(--surface);
 -webkit-mask:radial-gradient(circle at 0 var(--stub),#0000 var(--notch),#000 calc(var(--notch) + .5px)) left/51% 100% no-repeat,radial-gradient(circle at 100% var(--stub),#0000 var(--notch),#000 calc(var(--notch) + .5px)) right/51% 100% no-repeat;
