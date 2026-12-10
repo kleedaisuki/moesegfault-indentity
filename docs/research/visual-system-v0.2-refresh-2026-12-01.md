@@ -54,4 +54,12 @@ them would break byte-for-byte provenance, so they stay. Clover and embers inlin
 - Screenshots (Chromium, 1280×900 and 390×844 @2x, light and dark) of Login `/login`, `/register`, `/device`,
   `/recovery`; Account anonymous landing, overview, profile, security, sessions, apps (API mocked with Playwright
   routes); Decisions form and completion pages.
-- Not covered: WebKit/Firefox rendering of `anchor-scope` fallback, forced-colors pass, real devices.
+- 2026-12-10 cross-engine pass: Chromium, Firefox 157 and WebKit 27.2 (WebKit through the
+  `mcr.microsoft.com/playwright:v1.64.1-noble` server), the same Login and Account routes at 1280×900 and 390×844 in
+  light and dark, plus Chromium `forced-colors: active`. No horizontal overflow, page errors or failed asset loads; Geist
+  loads in all three; all three report `anchor-scope` support, so the sliding route thumb is live everywhere and the
+  per-link fallback is unused today. Fixed from it: Chinese headings split inside words (now `word-break: keep-all` for
+  `:lang(zh)` headings) and a session revoke button that pushed row text sideways on phones. Expected differences: WebKit
+  without a platform authenticator disables Passkey and shows its notice; Firefox has no touch emulation, so it keeps
+  fine-pointer control heights.
+- Not covered: real devices and screen readers.
