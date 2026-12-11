@@ -10,11 +10,12 @@
     "ENVIRONMENT": "staging",
     "PUBLIC_ORIGIN": "https://decisions-staging.moesegfault.dev",
     "MAX_DECISION_LIFETIME_SECONDS": "31536000",
-    "CALLBACK_SERVICES": "{\"journey\":{\"binding\":\"CALLBACK_JOURNEY\",\"paths\":[\"/v1/results\"]}}"
+    "CALLBACK_SERVICES": "{\"journey\":{\"binding\":\"CALLBACK_JOURNEY\",\"paths\":[\"/v1/results\"]},\"subscribe\":{\"binding\":\"SUBSCRIBE_CALLBACK\",\"paths\":[\"/v1/subscription-application-decisions\"]}}"
   },
   "services": [
     { "binding": "NOTIFICATIONS", "service": "moesegfault-notifications-staging", "entrypoint": "NotificationsApi" },
-    { "binding": "CALLBACK_JOURNEY", "service": "moesegfault-platform-journey-staging", "entrypoint": "CallbackReceiver" }
+    { "binding": "CALLBACK_JOURNEY", "service": "moesegfault-platform-journey-staging", "entrypoint": "CallbackReceiver" },
+    { "binding": "SUBSCRIBE_CALLBACK", "service": "moesegfault-billing-staging", "entrypoint": "SubscriptionDecisions" }
   ],
   "d1_databases": [
     { "binding": "DB", "database_name": "moesegfault-decisions-staging", "database_id": "6c305f96-9b50-4f6b-90e4-d5d8c77c71a3", "migrations_dir": "./migrations/decisions" }
@@ -30,10 +31,11 @@
         "ENVIRONMENT": "production",
         "PUBLIC_ORIGIN": "https://decisions.moesegfault.dev",
         "MAX_DECISION_LIFETIME_SECONDS": "31536000",
-        "CALLBACK_SERVICES": "{}"
+        "CALLBACK_SERVICES": "{\"subscribe\":{\"binding\":\"SUBSCRIBE_CALLBACK\",\"paths\":[\"/v1/subscription-application-decisions\"]}}"
       },
       "services": [
-        { "binding": "NOTIFICATIONS", "service": "moesegfault-notifications", "entrypoint": "NotificationsApi" }
+        { "binding": "NOTIFICATIONS", "service": "moesegfault-notifications", "entrypoint": "NotificationsApi" },
+        { "binding": "SUBSCRIBE_CALLBACK", "service": "moesegfault-billing", "entrypoint": "SubscriptionDecisions" }
       ],
       "d1_databases": [
         { "binding": "DB", "database_name": "moesegfault-decisions-production", "database_id": "38507781-e814-4488-a831-fd54f801ac77", "migrations_dir": "./migrations/decisions" }
