@@ -1,5 +1,5 @@
 import { uuid } from './core';
-// SQL transition predicates are deliberately kept identical to the legacy D1 authority.
+// Every rotation gates the family and its authority in the same D1 batch.
 const sql = {
     "client": [
         "SELECT client_id,client_type,token_endpoint_auth_method,device_authorization_enabled FROM oauth_clients WHERE client_id=?1 AND state='enabled'"
@@ -42,14 +42,17 @@ const sql = {
         "INSERT INTO oauth_authorization_code_uses(authorization_code_id,request_digest,used_at) SELECT '__invalid_code_commit_guard__',x'',0 WHERE NOT EXISTS(SELECT 1 FROM oauth_authorization_code_uses WHERE authorization_code_id=?1 AND request_digest=?2 AND used_at=?3)"
     ],
     "refresh_grant": [
-        "SELECT t.refresh_token_id,t.refresh_token_family_id,t.generation,t.state AS token_state,t.expires_at AS token_expires_at,f.client_id,f.principal_id,f.identity_session_id,f.scope,f.absolute_expires_at,f.revoked_at AS family_revoked_at,s.authenticated_at,s.idle_expires_at AS session_idle_expires_at,s.absolute_expires_at AS session_absolute_expires_at,s.revoked_at AS session_revoked_at,s.amr_json,s.acr,h.display_name,i.value AS username,o.sector_identifier,o.subject_salt_revision FROM oauth_refresh_tokens t JOIN oauth_refresh_token_families f ON f.refresh_token_family_id=t.refresh_token_family_id JOIN identity_sessions s ON s.session_id=f.identity_session_id JOIN human_profiles h ON h.principal_id=f.principal_id JOIN identifiers i ON i.principal_id=f.principal_id AND i.kind='username' JOIN oauth_clients o ON o.client_id=f.client_id WHERE t.token_digest=?1"
+        "SELECT t.refresh_token_id,t.refresh_token_family_id,t.generation,t.state AS token_state,t.expires_at AS token_expires_at,f.client_id,f.principal_id,f.identity_session_id,f.scope,f.absolute_expires_at,f.revoked_at AS family_revoked_at,s.authenticated_at,s.idle_expires_at AS session_idle_expires_at,s.absolute_expires_at AS session_absolute_expires_at,s.revoked_at AS session_revoked_at,s.amr_json,s.acr,h.display_name,i.value AS username,o.sector_identifier,o.subject_salt_revision,o.state AS client_state,p.lifecycle_state AS principal_state FROM oauth_refresh_tokens t JOIN oauth_refresh_token_families f ON f.refresh_token_family_id=t.refresh_token_family_id JOIN identity_sessions s ON s.session_id=f.identity_session_id JOIN principals p ON p.principal_id=f.principal_id JOIN human_profiles h ON h.principal_id=f.principal_id JOIN identifiers i ON i.principal_id=f.principal_id AND i.kind='username' JOIN oauth_clients o ON o.client_id=f.client_id WHERE t.token_digest=?1"
+    ],
+    "refresh_replacement": [
+        "SELECT next.state='active' AND next.expires_at>?3 AND f.revoked_at IS NULL AND f.absolute_expires_at>?3 AND s.revoked_at IS NULL AND (?4=1 OR (s.idle_expires_at>?3 AND s.absolute_expires_at>?3)) AND p.lifecycle_state='active' AND c.state='enabled' AS usable FROM oauth_refresh_tokens old JOIN oauth_refresh_tokens next ON next.refresh_token_id=old.replacement_token_id AND next.refresh_token_family_id=old.refresh_token_family_id JOIN oauth_refresh_token_families f ON f.refresh_token_family_id=old.refresh_token_family_id JOIN identity_sessions s ON s.session_id=f.identity_session_id AND s.principal_id=f.principal_id JOIN principals p ON p.principal_id=f.principal_id JOIN oauth_clients c ON c.client_id=f.client_id WHERE old.refresh_token_id=?1 AND old.state='rotated' AND next.token_digest=?2"
     ],
     "revoke_family_for_reuse": [
         "UPDATE oauth_refresh_token_families SET revoked_at=COALESCE(revoked_at,?2),revocation_reason=COALESCE(revocation_reason,'refresh_token_reuse'),reuse_detected_at=COALESCE(reuse_detected_at,?2) WHERE refresh_token_family_id=?1"
     ],
     "rotate_refresh": [
         "INSERT INTO oauth_refresh_tokens(refresh_token_id,refresh_token_family_id,token_digest,generation,issued_at,expires_at,state) SELECT '__invalid_refresh_commit_guard__',?2,x'',-1,0,0,'revoked' WHERE NOT EXISTS(SELECT 1 FROM oauth_refresh_tokens WHERE refresh_token_id=?1 AND refresh_token_family_id=?2 AND state='active')",
-        "INSERT INTO oauth_refresh_tokens(refresh_token_id,refresh_token_family_id,token_digest,generation,issued_at,expires_at,state) SELECT ?1,f.refresh_token_family_id,?3,?4,?5,?6,'revoked' FROM oauth_refresh_token_families f JOIN identity_sessions s ON s.session_id=f.identity_session_id JOIN principals p ON p.principal_id=f.principal_id JOIN oauth_clients c ON c.client_id=f.client_id WHERE f.refresh_token_family_id=?2 AND f.client_id=?7 AND f.principal_id=?8 AND f.identity_session_id=?9 AND f.revoked_at IS NULL AND f.absolute_expires_at>?5 AND s.principal_id=f.principal_id AND s.revoked_at IS NULL AND s.idle_expires_at>?5 AND s.absolute_expires_at>?5 AND p.lifecycle_state='active' AND c.state='enabled' AND EXISTS(SELECT 1 FROM oauth_refresh_tokens old WHERE old.refresh_token_id=?10 AND old.refresh_token_family_id=f.refresh_token_family_id AND old.state='active' AND old.expires_at>?5)",
+        "INSERT INTO oauth_refresh_tokens(refresh_token_id,refresh_token_family_id,token_digest,generation,issued_at,expires_at,state) SELECT ?1,f.refresh_token_family_id,?3,?4,?5,?6,'revoked' FROM oauth_refresh_token_families f JOIN identity_sessions s ON s.session_id=f.identity_session_id JOIN principals p ON p.principal_id=f.principal_id JOIN oauth_clients c ON c.client_id=f.client_id WHERE f.refresh_token_family_id=?2 AND f.client_id=?7 AND f.principal_id=?8 AND f.identity_session_id=?9 AND f.revoked_at IS NULL AND f.absolute_expires_at>?5 AND s.principal_id=f.principal_id AND s.revoked_at IS NULL AND (?11=1 OR (s.idle_expires_at>?5 AND s.absolute_expires_at>?5)) AND p.lifecycle_state='active' AND c.state='enabled' AND EXISTS(SELECT 1 FROM oauth_refresh_tokens old WHERE old.refresh_token_id=?10 AND old.refresh_token_family_id=f.refresh_token_family_id AND old.state='active' AND old.expires_at>?5)",
         "UPDATE oauth_refresh_tokens SET state='rotated',consumed_at=?2,replacement_token_id=?3 WHERE refresh_token_id=?1 AND refresh_token_family_id=?4 AND state='active' AND EXISTS(SELECT 1 FROM oauth_refresh_tokens replacement WHERE replacement.refresh_token_id=?3 AND replacement.refresh_token_family_id=?4 AND replacement.state='revoked')",
         "UPDATE oauth_refresh_tokens SET state='active' WHERE refresh_token_id=?1 AND refresh_token_family_id=?2 AND state='revoked' AND EXISTS(SELECT 1 FROM oauth_refresh_tokens old WHERE old.refresh_token_id=?3 AND old.state='rotated' AND old.replacement_token_id=?1)"
     ],
@@ -131,6 +134,8 @@ export interface RefreshGrant extends TokenGrant {
     token_expires_at: number;
     absolute_expires_at: number;
     family_revoked_at: number | null;
+    client_state: string;
+    principal_state: string;
 }
 export interface ClientKey {
     algorithm: string;
@@ -190,11 +195,14 @@ export async function consumeCode(db: D1Database, g: AuthorizationCodeGrant, req
     await db.batch(statements);
 }
 export async function refreshGrant(db: D1Database, digest: Uint8Array): Promise<RefreshGrant | null> { return primary(db).prepare(sql.refresh_grant[0]).bind(blob(digest)).first<RefreshGrant>(); }
+export async function refreshReplacement(db: D1Database, oldId: string, digest: Uint8Array, now: number, offline: boolean): Promise<{ usable: number } | null> {
+    return primary(db).prepare(sql.refresh_replacement[0]).bind(oldId, blob(digest), now, Number(offline)).first<{ usable: number }>();
+}
 export async function revokeFamilyForReuse(db: D1Database, id: string, now: number): Promise<void> { await stmt(db, sql.revoke_family_for_reuse[0], id, now).run(); }
-export async function rotateRefresh(db: D1Database, g: RefreshGrant, newId: string, digest: Uint8Array, now: number, expires: number): Promise<void> {
+export async function rotateRefresh(db: D1Database, g: RefreshGrant, newId: string, digest: Uint8Array, now: number, offline: boolean): Promise<void> {
     const q = sql.rotate_refresh;
     await db.batch([
-        stmt(db, q[1], newId, g.refresh_token_family_id, blob(digest), g.generation + 1, now, expires, g.client_id, g.principal_id, g.identity_session_id, g.refresh_token_id),
+        stmt(db, q[1], newId, g.refresh_token_family_id, blob(digest), g.generation + 1, now, g.absolute_expires_at, g.client_id, g.principal_id, g.identity_session_id, g.refresh_token_id, Number(offline)),
         stmt(db, q[2], g.refresh_token_id, now, newId, g.refresh_token_family_id),
         stmt(db, q[3], newId, g.refresh_token_family_id, g.refresh_token_id),
         stmt(db, q[0], newId, g.refresh_token_family_id)

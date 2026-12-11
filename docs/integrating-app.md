@@ -85,6 +85,18 @@ After deployment, run the manually dispatched [`Inspect OAuth client registratio
 5. Verify the ID token with the discovered JWKS and fixed allowed algorithm `RS256`: signature, `iss`, `aud == client_id`, `exp`, and the original `nonce` (also check `iat`/`auth_time` as appropriate). Associate the application's local user with **(`issuer`, `sub`)**, not username, email, or Identity's internal `pid`. `sub` is pairwise per registered sector. Establish an app-local session; the app owns its business roles.
 6. If `offline_access` was granted, store the refresh token server-side or in the native app's protected storage. Replace it **atomically** on every refresh; reuse of an old token revokes its family. Revoke it on application sign-out through the discovered revocation endpoint, using the same client authentication. The Identity session and app-local session are distinct.
 
+Public native clients can opt in to recovery from a lost refresh response.
+When discovery advertises `amail_refresh_recovery_supported`,
+persist a random `amail_refresh_attempt` identifier (32 lowercase hex characters)
+before posting the refresh. Recover by resending the same predecessor and
+identifier. Identity returns the same still-active replacement refresh token and
+can mint fresh access and ID tokens. The existing D1 rotation commits the
+replacement link and digest together; a domain-separated derivation with the
+issuer's refresh pepper reproduces the replacement without storing plaintext.
+Matching attempts cannot extend the grant or retrieve a superseded replacement;
+different attempts using a consumed predecessor still revoke the family. Tokens
+and attempt identifiers belong in local credential custody, not diagnostics.
+
 机密客户端的 assertion 是以登记公钥对应私钥签名的 JWT：header 含登记的 `kid` 和 `alg`；claims 含 `iss=sub=client_id`、`aud=token_endpoint`、当前附近的 `iat`、不超过 5 分钟的 `exp`、每请求唯一的 `jti`。令牌与撤销请求都必须使用新的 assertion。不要复用一次性 `jti`。
 
 For native apps, use the operating system's external browser, not an embedded WebView. For a BFF, allowlist the post-login return destination **inside the app**, and keep its session cookie separate from Identity's cookie. Do not add the new app origin to Identity's first-party `LOGIN_ORIGIN`/`ACCOUNT_ORIGIN` CORS list; this OAuth redirect flow does not need it.

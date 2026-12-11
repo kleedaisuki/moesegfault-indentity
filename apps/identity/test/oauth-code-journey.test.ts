@@ -105,6 +105,10 @@ function assertion(audience = `${base}/v1/oauth/tokens`) {
  const input = `${header}.${body}`;
  return {client_assertion_type:'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',client_assertion:`${input}.${sign('sha256',Buffer.from(input),{key:clientKeys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url')}`};
 }
+function tokenLifetime(token) {
+ const {iat, exp} = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+ return exp - iat;
+}
 async function navigation(url, cookie) {
  return new Promise((resolve,reject) => {
   const req = httpRequest(url,{headers: cookie ? {cookie} : {}},res=>{
@@ -129,6 +133,7 @@ try {
  const fields = {grant_type:'authorization_code',code:callback.searchParams.get('code'),redirect_uri:redirectUri,code_verifier:verifier,client_id:'bff'};
  const wrongVerifier = await json(await form('/v1/oauth/tokens',{...fields,code_verifier:'Q'.repeat(64),...assertion()}),400); assert.equal(wrongVerifier.error,'invalid_grant');
  const tokens = await json(await form('/v1/oauth/tokens',{...fields,...assertion()}));
+ assert.equal(tokens.expires_in,300); assert.equal(tokenLifetime(tokens.access_token),300);
  const [header,payload,signature] = tokens.id_token.split('.');
  assert.ok(verify('RSA-SHA256',Buffer.from(`${header}.${payload}`),publicKey,Buffer.from(signature,'base64url')));
  const claims = JSON.parse(Buffer.from(payload,'base64url').toString());
@@ -143,4 +148,27 @@ try {
  const logout = await fetch(logoutUrl,{redirect:'manual'}); assert.equal(logout.status,302,await logout.text()); assert.equal(logout.headers.get('location'),`${postLogout}?state=logout-state`);
  const me = await fetch(`${base}/v1/me`,{headers:{cookie:`__Host-identity_session=${sessionWire}`}}); assert.equal(me.status,401);
  console.log(`PASS: confidential BFF Authorization Code + PKCE, ${assertionAlgorithm} assertion, code replay, UserInfo, refresh, revocation and RP logout`);
+
+ const nativeClient = 'amail-cli-staging', nativeSession = randomUUID(), nativeCookie = randomUUID();
+ const nativeDigest = createHmac('sha256','device-journey-session-pepper').update(nativeCookie).digest('hex');
+ query(`INSERT INTO identity_sessions(session_id,session_digest,principal_id,auth_method,amr_json,acr,authenticated_at,last_seen_at,idle_expires_at,absolute_expires_at) VALUES('${nativeSession}',X'${nativeDigest}','${principal}','password','["password"]','urn:moesegfault:acr:password',${now-60},${now-60},unixepoch()+900,unixepoch()+1200)`);
+ const nativeRedirect = 'http://127.0.0.1:51312/callback';
+ authorization.searchParams.set('client_id',nativeClient);
+ authorization.searchParams.set('redirect_uri',nativeRedirect);
+ const cookie = `__Host-identity_session=${nativeCookie}`;
+ const nativeStart = await navigation(authorization,cookie); assert.equal(nativeStart.status,302,await nativeStart.text());
+ const nativeResume = await navigation(nativeStart.headers.get('location'),cookie); assert.equal(nativeResume.status,302,await nativeResume.text());
+ const nativeCode = new URL(nativeResume.headers.get('location')).searchParams.get('code'); assert.ok(nativeCode);
+ const nativeTokens = await json(await form('/v1/oauth/tokens',{grant_type:'authorization_code',code:nativeCode,redirect_uri:nativeRedirect,code_verifier:verifier,client_id:nativeClient}));
+ assert.equal(nativeTokens.expires_in,3600); assert.equal(tokenLifetime(nativeTokens.access_token),3600); assert.equal(tokenLifetime(nativeTokens.id_token),300);
+ query(`UPDATE identity_sessions SET idle_expires_at=${now-30},absolute_expires_at=${now-30} WHERE session_id='${nativeSession}'`);
+ const expiredBrowser = await fetch(`${base}/v1/me`,{headers:{cookie}}); assert.equal(expiredBrowser.status,401);
+ const renew = refresh_token => form('/v1/oauth/tokens',{grant_type:'refresh_token',client_id:nativeClient,refresh_token});
+ const nativeRefresh = await json(await renew(nativeTokens.refresh_token));
+ assert.equal(nativeRefresh.expires_in,3600); assert.equal(tokenLifetime(nativeRefresh.access_token),3600);
+ const nativeLogout = new URL(`${base}/v1/oidc/logout-requests`);
+ nativeLogout.searchParams.set('id_token_hint',nativeTokens.id_token);
+ assert.equal((await json(await fetch(nativeLogout))).logged_out,true);
+ assert.equal((await json(await renew(nativeRefresh.refresh_token),400)).error,'invalid_grant');
+ console.log('PASS: amail authorization and refresh issue one-hour access tokens, outlive passive browser expiry, and respect explicit session revocation');
 } finally {worker.kill();}

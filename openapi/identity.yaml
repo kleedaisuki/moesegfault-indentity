@@ -1903,6 +1903,9 @@ components:
         response_types_supported: {type: array, const: [code]}
         response_modes_supported: {type: array, const: [query]}
         grant_types_supported: {type: array, const: [authorization_code, refresh_token, 'urn:ietf:params:oauth:grant-type:device_code']}
+        amail_refresh_recovery_supported:
+          type: boolean
+          description: Registered public native clients may send a durable refresh attempt identifier when true.
         subject_types_supported: {type: array, const: [pairwise]}
         id_token_signing_alg_values_supported: {type: array, const: [RS256]}
         # Discovery advertises only the implemented scope/claim set; optional UserInfo fields are not a capability promise.
@@ -2356,6 +2359,14 @@ components:
           properties:
             grant_type: {type: string, const: refresh_token}
             refresh_token: {type: string, minLength: 32, maxLength: 2048, writeOnly: true}
+            amail_refresh_attempt:
+              type: string
+              pattern: '^[0-9a-f]{32}$'
+              writeOnly: true
+              description: >-
+                Optional extension for public native clients. Persist a fresh random identifier before a refresh and reuse it with
+                the same predecessor after a lost response. An identical attempt returns the same still-active replacement
+                refresh token; the access token can be reissued. A different attempt with a consumed predecessor is reuse.
     DeviceAuthorizationRequest:
       type: object
       unevaluatedProperties: false
@@ -2416,7 +2427,7 @@ components:
       properties:
         access_token: {type: string, minLength: 32, maxLength: 8192, readOnly: true}
         token_type: {type: string, const: Bearer}
-        expires_in: {type: integer, minimum: 1, maximum: 300}
+        expires_in: {type: integer, minimum: 1, maximum: 3600, description: Access-token lifetime in seconds. The registered amail native clients receive 3600; other clients receive at most 300.}
         scope: {type: string, minLength: 6, maxLength: 1024}
         id_token: {type: string, minLength: 32, maxLength: 8192, readOnly: true}
         refresh_token: {type: string, minLength: 32, maxLength: 2048, readOnly: true}
