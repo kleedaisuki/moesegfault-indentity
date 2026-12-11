@@ -18,7 +18,7 @@ This document defines first-release runtime configuration names, ownership, and 
 | `RECENT_AUTH_SECONDS` | `300` | 高风险操作 Passkey step-up 窗口。 |
 | `TRANSACTION_TTL_SECONDS` | `300` | WebAuthn、Binding 与 Recovery transaction TTL。 |
 | `AUTHORIZATION_CODE_TTL_SECONDS` | `60` | Authorization Code 最大寿命。 |
-| `TOKEN_TTL_SECONDS` | `300` | ID/Access Token 最大寿命。 |
+| `TOKEN_TTL_SECONDS` | `300` | Lifetime of ID tokens and non-amail access tokens (maximum 300 seconds). |
 | `REFRESH_TOKEN_TTL_SECONDS` | `2592000` | Refresh family 绝对寿命。 |
 | `IDEMPOTENCY_TTL_SECONDS` | `86400` | Domain API idempotency metadata 保留时间。 |
 | `EMAIL_VERIFICATION_TTL_SECONDS` | `600` | 8 位数字邮箱验证码的有效期（10 分钟）。 |
@@ -29,6 +29,14 @@ This document defines first-release runtime configuration names, ownership, and 
 这些值是“新签发对象”的策略。收紧配置不得回写已有对象的 `expires_at`；紧急处置使用显式撤销。
 
 These values govern newly issued objects. Tightening policy must not rewrite an existing object's original expiry; emergency handling uses explicit revocation.
+
+The registered `amail-cli` and `amail-cli-staging` clients receive one-hour access
+JWTs. Their authorized offline refresh grants follow the refresh family's own
+expiry (30 days by default), independent of passive browser-session expiration.
+Explicit account/session/grant revocation still ends refresh authority. Mail
+validates access JWTs locally, so an already-issued access token may remain
+usable until its encoded expiry. When retiring a signing key, keep its public
+JWK available until the last token it signed can no longer be accepted.
 
 `LOGIN_ORIGIN` 与 `ACCOUNT_ORIGIN` 必须按环境成对配置。最终 CORS 响应对这两个第一方 Origin
 进行精确匹配；请求授权则遵循显式能力矩阵：匿名注册、认证与恢复 ceremony 仅允许

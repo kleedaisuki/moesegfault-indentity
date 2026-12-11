@@ -6,6 +6,7 @@ import * as repo from './oauth-repository';
 import * as repository from './repository';
 import * as device from './device';
 import * as deviceRepo from './device-repository';
+import { accessTokenLifetime, amailOfflineGrant } from './oauth-policy';
 export { secret };
 export const GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:device_code';
 export type Fields = Map<string, string>;
@@ -25,6 +26,7 @@ interface SignedTokens {
     expires: number;
 }
 const ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+const REFRESH_ATTEMPT = 'amail_refresh_attempt';
 const byteLength = (value: string): number => new TextEncoder().encode(value).length;
 const required = (fields: Fields, name: string): string | null => fields.get(name) || null;
 export const nowSeconds = now;
@@ -118,7 +120,7 @@ export async function discovery({ env, correlationId: c }: Context): Promise<Res
     if (!config)
         return oauthProblem('temporarily_unavailable', 'OIDC issuance is not configured', 503, c);
     const [base] = config;
-    return publicJson({ issuer: base, authorization_endpoint: `${base}/v1/oauth/authorizations`, token_endpoint: `${base}/v1/oauth/tokens`, revocation_endpoint: `${base}/v1/oauth/revocations`, userinfo_endpoint: `${base}/v1/oidc/user-claims`, jwks_uri: `${base}/.well-known/jwks.json`, end_session_endpoint: `${base}/v1/oidc/logout-requests`, authorization_response_iss_parameter_supported: true, response_types_supported: ['code'], response_modes_supported: ['query'], device_authorization_endpoint: `${base}/v1/oauth/device-authorizations`, grant_types_supported: ['authorization_code', 'refresh_token', GRANT_TYPE], subject_types_supported: ['pairwise'], id_token_signing_alg_values_supported: ['RS256'], scopes_supported: ['openid', 'profile', 'offline_access'], token_endpoint_auth_methods_supported: ['private_key_jwt', 'none'], token_endpoint_auth_signing_alg_values_supported: ['RS256', 'ES256'], code_challenge_methods_supported: ['S256'], claims_supported: ['sub', 'name', 'preferred_username'] }, c);
+    return publicJson({ issuer: base, authorization_endpoint: `${base}/v1/oauth/authorizations`, token_endpoint: `${base}/v1/oauth/tokens`, revocation_endpoint: `${base}/v1/oauth/revocations`, userinfo_endpoint: `${base}/v1/oidc/user-claims`, jwks_uri: `${base}/.well-known/jwks.json`, end_session_endpoint: `${base}/v1/oidc/logout-requests`, authorization_response_iss_parameter_supported: true, response_types_supported: ['code'], response_modes_supported: ['query'], device_authorization_endpoint: `${base}/v1/oauth/device-authorizations`, grant_types_supported: ['authorization_code', 'refresh_token', GRANT_TYPE], amail_refresh_recovery_supported: true, subject_types_supported: ['pairwise'], id_token_signing_alg_values_supported: ['RS256'], scopes_supported: ['openid', 'profile', 'offline_access'], token_endpoint_auth_methods_supported: ['private_key_jwt', 'none'], token_endpoint_auth_signing_alg_values_supported: ['RS256', 'ES256'], code_challenge_methods_supported: ['S256'], claims_supported: ['sub', 'name', 'preferred_username'] }, c);
 }
 export async function jwks({ env, correlationId: c }: Context): Promise<Response> { const config = issuanceConfig(env); return config ? publicJson(config[3], c) : oauthProblem('temporarily_unavailable', 'OIDC signing keys are not configured', 503, c); }
 export async function authorize({ request, env, correlationId: c }: Context): Promise<Response> {
@@ -194,6 +196,10 @@ export async function authenticateClientAt(db: D1Database, clientId: string, fie
     const client = await repo.client(db, clientId);
     if (!client)
         throw new Error('unknown client');
+    return authenticateRegisteredClientAt(db, client, fields, audience);
+}
+async function authenticateRegisteredClientAt(db: D1Database, client: repo.OAuthClient, fields: Fields, audience: string): Promise<repo.OAuthClient> {
+    const clientId = client.client_id;
     if (client.client_type === 'native' && client.token_endpoint_auth_method === 'none') {
         if (fields.has('client_assertion') || fields.has('client_assertion_type'))
             throw new Error('native assertion not accepted');
@@ -232,21 +238,22 @@ async function pairwise(db: D1Database, env: Env, g: repo.TokenGrant, timestamp:
     const subject = base64url(await hmac(secret(env, 'PAIRWISE_SUBJECT_KEY'), `v${g.subject_salt_revision}\0${g.sector_identifier}\0${g.principal_id}`));
     return repo.ensurePairwiseSubject(db, g.sector_identifier, g.principal_id, subject, g.subject_salt_revision, timestamp);
 }
-async function signTokens(key: string, kid: string, base: string, sub: string, g: repo.TokenGrant, sid: string, nonce: string | null, timestamp: number, ttl: number): Promise<SignedTokens> {
+async function signTokens(key: string, kid: string, base: string, sub: string, g: repo.TokenGrant, sid: string, nonce: string | null, timestamp: number, idTtl: number): Promise<SignedTokens> {
     let amr: unknown = [];
     try {
         amr = JSON.parse(g.amr_json);
     }
     catch { /* Malformed historical AMR projects to an empty list. */ }
-    const access = { iss: base, sub, aud: g.client_id, client_id: g.client_id, scope: g.scope, iat: timestamp, exp: timestamp + ttl, jti: crypto.randomUUID(), token_use: 'access' };
-    const id: Claims = { iss: base, sub, aud: g.client_id, sid, iat: timestamp, exp: timestamp + ttl, auth_time: g.authenticated_at, amr, acr: g.acr, token_use: 'id' };
+    const accessTtl = accessTokenLifetime(g.client_id, idTtl);
+    const access = { iss: base, sub, aud: g.client_id, client_id: g.client_id, scope: g.scope, iat: timestamp, exp: timestamp + accessTtl, jti: crypto.randomUUID(), token_use: 'access' };
+    const id: Claims = { iss: base, sub, aud: g.client_id, sid, iat: timestamp, exp: timestamp + idTtl, auth_time: g.authenticated_at, amr, acr: g.acr, token_use: 'id' };
     if (g.scope.split(' ').includes('profile')) {
         id.name = g.display_name;
         id.preferred_username = g.username;
     }
     if (nonce !== null)
         id.nonce = nonce;
-    return { access: await signRs256(key, kid, access), id: await signRs256(key, kid, id), scope: g.scope, expires: ttl };
+    return { access: await signRs256(key, kid, access), id: await signRs256(key, kid, id), scope: g.scope, expires: accessTtl };
 }
 function tokenResponse(tokens: SignedTokens, refresh: string | null, c: string): Response {
     const response = jsonResponse({ access_token: tokens.access, token_type: 'Bearer', expires_in: tokens.expires, scope: tokens.scope, id_token: tokens.id, ...(refresh !== null ? { refresh_token: refresh } : {}) }, 200, c);
@@ -282,35 +289,71 @@ async function exchangeCode(ctx: Context, client: repo.OAuthClient, fields: Fiel
     const tokens = await signTokens(key, kid, base, subject, g, sid, g.nonce, timestamp, configSeconds(env, 'TOKEN_TTL_SECONDS', 300, 300));
     return tokenResponse(tokens, refresh?.wire ?? null, c);
 }
+function activeRefreshAuthority(g: repo.RefreshGrant, timestamp: number, offline: boolean): boolean {
+    return g.client_state === 'enabled' && g.principal_state === 'active' && g.family_revoked_at === null &&
+        g.token_expires_at > timestamp && g.absolute_expires_at > timestamp && g.session_revoked_at === null &&
+        (offline || !inactiveSession(g, timestamp));
+}
+const invalidRefresh = (c: string): Response => oauthProblem('invalid_grant', 'Refresh token is invalid', 400, c);
+
+async function advanceRefresh(ctx: Context, g: repo.RefreshGrant, previousDigest: Uint8Array,
+    successorDigest: Uint8Array, recoverable: boolean, offline: boolean): Promise<Response | null> {
+    const { env: { DB: db }, correlationId: c } = ctx;
+    const timestamp = now();
+    if (g.token_state === 'active') {
+        if (!activeRefreshAuthority(g, timestamp, offline))
+            return invalidRefresh(c);
+        try {
+            await repo.rotateRefresh(db, g, uuid(), successorDigest, timestamp, offline);
+            return null;
+        }
+        catch (error) {
+            const current = await repo.refreshGrant(db, previousDigest);
+            if (!current)
+                return invalidRefresh(c);
+            if (current.token_state === 'active') {
+                if (!activeRefreshAuthority(current, now(), offline))
+                    return invalidRefresh(c);
+                throw error;
+            }
+            g = current;
+        }
+    }
+    if (recoverable) {
+        const replacement = await repo.refreshReplacement(db, g.refresh_token_id, successorDigest, now(), offline);
+        if (replacement)
+            return replacement.usable === 1 ? null : invalidRefresh(c);
+    }
+    await repo.revokeFamilyForReuse(db, g.refresh_token_family_id, now());
+    return oauthProblem('invalid_grant', 'Refresh-token reuse detected', 400, c);
+}
+
 async function exchangeRefresh(ctx: Context, client: repo.OAuthClient, fields: Fields, config: IssuanceConfig): Promise<Response> {
-    const { env, correlationId: c } = ctx, [base, kid, key] = config, wire = fields.get('refresh_token');
+    const { env, correlationId: c } = ctx, [base, kid, key] = config;
+    const wire = fields.get('refresh_token'), attempt = fields.get(REFRESH_ATTEMPT);
     if (wire === undefined)
         return oauthProblem('invalid_request', 'refresh_token is required', 400, c);
-    const digest = await hmac(secret(env, 'REFRESH_TOKEN_PEPPER'), wire), g = await repo.refreshGrant(env.DB, digest), timestamp = now();
+    const offline = amailOfflineGrant(client.client_id);
+    if (attempt !== undefined && (client.client_type !== 'native' || client.token_endpoint_auth_method !== 'none' || !/^[0-9a-f]{32}$/.test(attempt)))
+        return oauthProblem('invalid_request', 'Invalid refresh attempt', 400, c);
+    const pepper = secret(env, 'REFRESH_TOKEN_PEPPER');
+    const digest = await hmac(pepper, wire);
+    const g = await repo.refreshGrant(env.DB, digest);
     if (!g || g.client_id !== client.client_id)
-        return oauthProblem('invalid_grant', 'Refresh token is invalid', 400, c);
-    // Ownership is checked before reuse so another client cannot revoke the rightful family.
-    if (g.token_state !== 'active') {
-        await repo.revokeFamilyForReuse(env.DB, g.refresh_token_family_id, timestamp);
-        return oauthProblem('invalid_grant', 'Refresh-token reuse detected', 400, c);
-    }
-    if (g.family_revoked_at !== null || g.token_expires_at <= timestamp || g.absolute_expires_at <= timestamp || inactiveSession(g, timestamp))
-        return oauthProblem('invalid_grant', 'Refresh token is invalid', 400, c);
-    const subject = await pairwise(env.DB, env, g, timestamp), sid = await repo.ensureClientSessionId(env.DB, g.client_id, g.identity_session_id, `csid_${crypto.randomUUID()}`, timestamp), newWire = randomToken(), newDigest = await hmac(secret(env, 'REFRESH_TOKEN_PEPPER'), newWire);
-    try {
-        await repo.rotateRefresh(env.DB, g, uuid(), newDigest, timestamp, g.absolute_expires_at);
-    }
-    catch (error) {
-        const current = await repo.refreshGrant(env.DB, digest);
-        if (!current)
-            throw error;
-        if (current.token_state !== 'active') {
-            await repo.revokeFamilyForReuse(env.DB, g.refresh_token_family_id, timestamp);
-            return oauthProblem('invalid_grant', 'Refresh-token reuse detected', 400, c);
-        }
-        return oauthProblem('invalid_grant', 'Refresh-token authority is no longer active', 400, c);
-    }
-    return tokenResponse(await signTokens(key, kid, base, subject, g, sid, null, timestamp, configSeconds(env, 'TOKEN_TTL_SECONDS', 300, 300)), newWire, c);
+        return invalidRefresh(c);
+
+    // The rotation already commits the replacement link and digest. The same attempt
+    // regenerates the same wire token without retaining plaintext or extending the grant.
+    const successor = attempt === undefined ? randomToken() :
+        base64url(await hmac(pepper, `amail-refresh-successor:v1\0${client.client_id}\0${wire}\0${attempt}`));
+    const denied = await advanceRefresh(ctx, g, digest, await hmac(pepper, successor), attempt !== undefined, offline);
+    if (denied)
+        return denied;
+
+    const timestamp = now();
+    const subject = await pairwise(env.DB, env, g, timestamp);
+    const sid = await repo.ensureClientSessionId(env.DB, g.client_id, g.identity_session_id, `csid_${crypto.randomUUID()}`, timestamp);
+    return tokenResponse(await signTokens(key, kid, base, subject, g, sid, null, timestamp, configSeconds(env, 'TOKEN_TTL_SECONDS', 300, 300)), successor, c);
 }
 async function exchangeDevice(ctx: Context, client: repo.OAuthClient, fields: Fields, config: IssuanceConfig): Promise<Response> {
     const { env, correlationId: c } = ctx, [base, kid, key] = config;
@@ -343,7 +386,8 @@ async function exchangeDevice(ctx: Context, client: repo.OAuthClient, fields: Fi
     const subject = await pairwise(env.DB, env, g, timestamp), sid = await repo.ensureClientSessionId(env.DB, g.client_id, g.identity_session_id, `csid_${crypto.randomUUID()}`, timestamp), refresh = await newRefresh(env, g.scope);
     // Key availability must be established before consuming this one-shot human authorization.
     const tokens = await signTokens(key, kid, base, subject, g, sid, null, timestamp, configSeconds(env, 'TOKEN_TTL_SECONDS', 300, 300));
-    const expires = Math.min(timestamp + configSeconds(env, 'REFRESH_TOKEN_TTL_SECONDS', 2592000, 31536000), g.session_absolute_expires_at);
+    const familyExpires = timestamp + configSeconds(env, 'REFRESH_TOKEN_TTL_SECONDS', 2592000, 31536000);
+    const expires = amailOfflineGrant(g.client_id) ? familyExpires : Math.min(familyExpires, g.session_absolute_expires_at);
     if (!await deviceRepo.consume(env.DB, g, refresh?.family ?? null, now(), expires))
         return oauthProblem('invalid_grant', 'Device authorization was consumed or revoked', 400, c);
     console.log('device_authorization_consumed', { correlation_id: c, authorization_id: g.id, client_id: client.client_id });
@@ -360,15 +404,18 @@ export async function token(ctx: Context): Promise<Response> {
     catch {
         return oauthProblem('invalid_request', 'Malformed token request', 400, c);
     }
-    const grant = fields.get('grant_type'), allowed = grant === 'authorization_code' ? ['grant_type', 'code', 'redirect_uri', 'code_verifier', 'client_id', 'client_assertion_type', 'client_assertion'] : grant === GRANT_TYPE ? ['grant_type', 'device_code', 'client_id', 'client_assertion_type', 'client_assertion'] : grant === 'refresh_token' ? ['grant_type', 'refresh_token', 'client_id', 'client_assertion_type', 'client_assertion'] : [];
+    const grant = fields.get('grant_type'), allowed = grant === 'authorization_code' ? ['grant_type', 'code', 'redirect_uri', 'code_verifier', 'client_id', 'client_assertion_type', 'client_assertion'] : grant === GRANT_TYPE ? ['grant_type', 'device_code', 'client_id', 'client_assertion_type', 'client_assertion'] : grant === 'refresh_token' ? ['grant_type', 'refresh_token', REFRESH_ATTEMPT, 'client_id', 'client_assertion_type', 'client_assertion'] : [];
     if (allowed.length && !onlyFields(fields, allowed))
         return oauthProblem('invalid_request', 'Unexpected token parameter', 400, c);
     const id = fields.get('client_id');
     if (id === undefined)
         return oauthProblem('invalid_request', 'client_id is required', 400, c);
+    const registered = await repo.client(env.DB, id);
+    if (!registered)
+        return oauthProblem('invalid_client', 'Client authentication failed', 401, c);
     let client: repo.OAuthClient;
     try {
-        client = await authenticateClient(env.DB, id, fields, config[0]);
+        client = await authenticateRegisteredClientAt(env.DB, registered, fields, `${config[0]}/v1/oauth/tokens`);
     }
     catch {
         return oauthProblem('invalid_client', 'Client authentication failed', 401, c);

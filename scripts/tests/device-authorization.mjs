@@ -117,13 +117,13 @@ let sessionHeaders;
 async function browser(action, body, headers = sessionHeaders) {
   return fetch(`${base}/v1/oauth/device-authorizations/${action}`, {method: 'POST', headers, body: JSON.stringify(body)});
 }
-function claims(token) {
+function claims(token, expectedClient = client) {
   const [header, payload, signature] = token.split('.');
   assert.equal(JSON.parse(Buffer.from(header, 'base64url')).alg, 'RS256');
   assert.equal(verify('RSA-SHA256', Buffer.from(`${header}.${payload}`), publicKey, Buffer.from(signature, 'base64url')), true);
   const value = JSON.parse(Buffer.from(payload, 'base64url'));
   assert.equal(value.iss, base);
-  assert.equal(value.aud, client);
+  assert.equal(value.aud, expectedClient);
   assert.ok(value.exp > Date.now() / 1000);
   return value;
 }
@@ -138,6 +138,7 @@ try {
   const metadata = await json(await fetch(`${base}/.well-known/openid-configuration`));
   assert.equal(metadata.device_authorization_endpoint, `${base}/v1/oauth/device-authorizations`);
   assert.ok(metadata.grant_types_supported.includes(grant));
+  assert.equal(metadata.amail_refresh_recovery_supported, true);
   if (!browserOnly) {
     const contextResponse = await fetch(`${base}/v1/browser-context`, {headers: {origin: loginOrigin}});
     const browserCookie = contextResponse.headers.get('set-cookie')?.split(';')[0];
@@ -193,10 +194,50 @@ try {
     const refreshed = await json(await form('/v1/oauth/tokens', {grant_type: 'refresh_token', client_id: client, refresh_token: tokens.refresh_token}));
     assert.notEqual(refreshed.refresh_token, tokens.refresh_token);
     assert.equal(claims(refreshed.id_token).sub, identity.sub);
-    const revoked = await form('/v1/oauth/revocations', {client_id: client, token: refreshed.refresh_token, token_type_hint: 'refresh_token'});
+    const attempt = () => randomUUID().replaceAll('-', '');
+    const customRequest = {grant_type: 'refresh_token', client_id: client, refresh_token: refreshed.refresh_token, amail_refresh_attempt: attempt()};
+    const customTokens = await json(await form('/v1/oauth/tokens', customRequest));
+    assert.equal((await json(await form('/v1/oauth/tokens', customRequest))).refresh_token, customTokens.refresh_token);
+    assert.equal(customTokens.expires_in, 300);
+    const revoked = await form('/v1/oauth/revocations', {client_id: client, token: customTokens.refresh_token, token_type_hint: 'refresh_token'});
     assert.ok(revoked.ok, `Revocation returned ${revoked.status}`);
-    await oauthError(await form('/v1/oauth/tokens', {grant_type: 'refresh_token', client_id: client, refresh_token: refreshed.refresh_token}), 'invalid_grant');
+    await oauthError(await form('/v1/oauth/tokens', {grant_type: 'refresh_token', client_id: client, refresh_token: customTokens.refresh_token}), 'invalid_grant');
+    await oauthError(await form('/v1/oauth/tokens', customRequest), 'invalid_grant');
     console.log('PASS: pending, persistent slow_down, explicit consent, signed tokens, UserInfo, rotation, revocation and one-time redemption');
+
+    const amail = 'amail-cli-staging';
+    query(`UPDATE identity_sessions SET idle_expires_at=unixepoch()+600,absolute_expires_at=unixepoch()+900 WHERE principal_id='${principal}' AND revoked_at IS NULL`);
+    const amailDevice = await start(amail);
+    await json(await browser('decision', {user_code: amailDevice.user_code, decision: 'approve'}));
+    readyToPoll(amailDevice);
+    const initial = await json(await poll(amailDevice, amail));
+    assert.equal(initial.expires_in, 3600);
+    const amailAccess = claims(initial.access_token, amail);
+    const amailId = claims(initial.id_token, amail);
+    assert.equal(amailAccess.exp - amailAccess.iat, 3600);
+    assert.equal(amailId.exp - amailId.iat, 300);
+    const family = query(`SELECT absolute_expires_at FROM oauth_refresh_token_families WHERE client_id='${amail}' AND principal_id='${principal}'`);
+    assert.equal(family[0]?.absolute_expires_at, amailId.iat + 2592000);
+    const refresh = (token, id, clientId = amail) => form('/v1/oauth/tokens', {
+      grant_type: 'refresh_token', client_id: clientId, refresh_token: token, amail_refresh_attempt: id,
+    });
+    await oauthError(await refresh(initial.refresh_token, 'bad-attempt'), 'invalid_request');
+    await oauthError(await refresh(initial.refresh_token, attempt(), client), 'invalid_grant');
+    const first = attempt();
+    const dropped = await refresh(initial.refresh_token, first);
+    assert.equal(dropped.status, 200);
+    await dropped.body.cancel();
+    const matched = await json(await refresh(initial.refresh_token, first));
+    assert.notEqual(matched.refresh_token, initial.refresh_token);
+    assert.equal(claims(matched.access_token, amail).sub, amailAccess.sub);
+    const concurrentAttempt = attempt();
+    const recovered = await Promise.all([0, 1, 2].map(async () => json(await refresh(matched.refresh_token, concurrentAttempt))));
+    assert.equal(new Set(recovered.map(reply => reply.refresh_token)).size, 1, 'Same concurrent attempt must share a successor');
+    await oauthError(await refresh(initial.refresh_token, first), 'invalid_grant');
+    const advanced = await json(await refresh(recovered[0].refresh_token, attempt()));
+    await oauthError(await refresh(matched.refresh_token, attempt()), 'invalid_grant');
+    await oauthError(await refresh(advanced.refresh_token, attempt()), 'invalid_grant');
+    console.log('PASS: lost-response and concurrent refresh recovery, stale duplicates, and distinct-attempt reuse');
 
     const denied = await start();
     assert.deepEqual(await json(await browser('decision', {user_code: denied.user_code, decision: 'deny'})), {state: 'denied'});
